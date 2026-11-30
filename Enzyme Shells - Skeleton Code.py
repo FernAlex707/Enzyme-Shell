@@ -1,7 +1,7 @@
 # Overall reaction: Ethanol + NAD+ <--> Acetaldehyde + NADH + H+
-# S    = Substrate (ethanol)
-# P    = Product (acetaldehyde)
-# NAD  = Oxidized cofactor
+# S = Substrate (ethanol)
+# P = Product (acetaldehyde)
+# NAD = Oxidized cofactor
 # NADH = Reduced cofactor
 
 import numpy as np
@@ -105,7 +105,7 @@ atol = 1.0e-10            # Absolute solver tolerance
 t_span = (0.0, t_batch)
 t_eval = np.linspace(0.0, t_batch, N_time)
 
-solver_method = "BDF"     # Implicit solver for stiff differential equations
+solver_method = "BDF"     # Implicit solver for differential equations
 
 # Verify that the initial parameters are physically meaningful.
 assert R_shell > L_shell > 0
