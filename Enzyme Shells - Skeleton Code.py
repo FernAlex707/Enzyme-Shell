@@ -978,45 +978,752 @@ def run_part1():
 # --------------------------------------------------------------
 
 # SECTION 8: RADIAL FINITE-VOLUME DISCRETIZATION
-# --------------------------------------------------------------
+# Governing equation inside the lumen (spherical symmetry):
+#   dC/dt = (1/r^2) d/dr( D r^2 dC/dr ) - Vmax*C/(Km + C)
+# Flux sign convention: positive flux points in the +r direction (towards the bulk).
 
-# Divide the spherical lumen into radial control volumes.
-# Calculate radial cell centers, cell boundaries, surface areas and volumes.
-# Establish the spherical reaction-diffusion equation.
-# Calculate diffusive fluxes between neighboring cells.
-# Apply Michaelis-Menten kinetics within each control volume.
-# Apply the symmetry boundary condition at r = 0.
-# Apply the permeable-shell boundary condition at r = R_inner.
-# Account for diffusion between the outermost cell center and the internal shell surface.
-# Establish the initial radial concentration profile.
+from scipy.linalg import solve_banded
+
+# Divide the spherical lumen into N_cells radial control volumes.
+def build_radial_grid(radius=R_inner, n_cells=N_cells):
+
+    if radius <= 0 or n_cells < 2:
+        raise ValueError("Invalid radial grid.")
+
+    r_face = np.linspace(0.0, radius, n_cells + 1)          # Cell boundaries [m]
+    r_cell = 0.5 * (r_face[:-1] + r_face[1:])               # Cell centres [m]
+
+    A_face = 4 * np.pi * r_face**2                          # Face areas [m^2]
+    V_cell = (4/3) * np.pi * (r_face[1:]**3 - r_face[:-1]**3)  # Cell volumes [m^3]
+
+    return {
+        "n": n_cells,
+        "radius": radius,
+        "r_face": r_face,
+        "r_cell": r_cell,
+        "A_face": A_face,
+        "V_cell": V_cell}
+
+
+# Diffusive conductance D*A/dr between neighbouring cell centres [m^3/s].
+# G[0] = 0 enforces the symmetry condition dC/dr = 0 at r = 0 (A_face[0] = 0).
+# G[-1] is the boundary conductance and is set separately.
+def face_conductances(grid, D):
+
+    G = np.zeros(grid["n"] + 1)
+    G[1:-1] = D * grid["A_face"][1:-1] / np.diff(grid["r_cell"])
+
+    return G
+
+
+# Resistance = 1/conductance, with 1/0 = inf and 1/inf = 0.
+def resistance(conductance):
+
+    if conductance == 0:
+        return np.inf
+
+    return 1.0 / conductance
+
+
+# Series combination of film and shell resistances on the same reference area.
+# The reference area is the external shell area A_shell.
+def combined_permeability(permeability, kL=np.inf, area_ref=A_shell):
+
+    R_total = resistance(permeability * area_ref) + resistance(kL * area_ref)
+
+    if R_total == 0:
+        return np.inf
+
+    return 1.0 / (R_total * area_ref)
+
+
+# Conductance between the outermost cell centre and the bulk liquid [m^3/s].
+# Three resistances in series:
+#   1. external liquid film   (kL, Section 10; kL = inf removes it)
+#   2. permeable protein shell (permeability)
+#   3. diffusion from the outermost cell centre to the internal shell surface
+def boundary_conductance(grid, D, permeability, kL=np.inf, area_ref=A_shell):
+
+    R_film = resistance(kL * area_ref)
+    R_wall = resistance(permeability * area_ref)
+
+    # Exact spherical conduction resistance between r_cell[-1] and R_inner.
+    R_half = (1.0 / (4 * np.pi * D)) * (
+        1.0 / grid["r_cell"][-1] - 1.0 / grid["radius"])
+
+    return 1.0 / (R_film + R_wall + R_half)
+
+
+# Right-hand side of the cell balances at fixed bulk concentration.
+# Returns dC/dt for every cell and the outward flux through the outer boundary [mol/s].
+def lumen_derivatives(C, C_bulk, grid, G_face, G_out, Vmax, Km):
+
+    flux = np.zeros(grid["n"] + 1)                        # Face fluxes [mol/s]
+
+    flux[1:-1] = G_face[1:-1] * (C[:-1] - C[1:])          # Interior faces
+    flux[0] = 0.0                                         # Symmetry at r = 0
+    flux[-1] = G_out * (C[-1] - C_bulk)                   # Permeable shell boundary
+
+    rate = mm_rate(C, Vmax, Km)                           # Michaelis-Menten rate in each cell
+
+    dC_dt = (flux[:-1] - flux[1:]) / grid["V_cell"] - rate
+
+    return dC_dt, flux[-1]
+
+
+# Initial radial concentration profile.
+def initial_profile(grid, C_init=C_S_in0):
+
+    return np.full(grid["n"], C_init)
+
+
+# Steady-state radial profile for first-order kinetics (verification only).
+def steady_first_order_profile(grid, D, k1, G_out, C_bulk):
+
+    n = grid["n"]
+    G = face_conductances(grid, D)
+    G[-1] = G_out
+
+    M = np.zeros((n, n))
+    b = np.zeros(n)
+
+    for i in range(n):
+
+        if i > 0:
+            M[i, i - 1] += G[i]
+            M[i, i] -= G[i]
+
+        M[i, i] -= G[i + 1]
+
+        if i < n - 1:
+            M[i, i + 1] += G[i + 1]
+        else:
+            b[i] = -G[n] * C_bulk
+
+        M[i, i] -= k1 * grid["V_cell"][i]
+
+    return np.linalg.solve(M, b)
+
+
+grid = build_radial_grid()
+
+
+def run_section8():
+
+    # Geometry checks.
+    assert np.isclose(grid["V_cell"].sum(), V_inner, rtol=1e-12, atol=0)
+    assert np.isclose(grid["A_face"][-1], A_inner, rtol=1e-12, atol=0)
+    assert grid["A_face"][0] == 0.0
+    assert np.all(np.diff(grid["r_cell"]) > 0)
+
+    # Uniform concentration without reaction must remain unchanged (zero net flux).
+    G_face = face_conductances(grid, D_lumen)
+    G_out = boundary_conductance(grid, D_lumen, P_shell)
+
+    dC_dt, F_out = lumen_derivatives(
+        np.full(grid["n"], C_S0), C_S0, grid, G_face, G_out, 0.0, Km)
+
+    assert np.max(np.abs(dC_dt)) < 1e-12
+    assert abs(F_out) < 1e-30
+
+    # Compare the finite-volume solution with the analytical spherical solution
+    # for first-order kinetics and a fixed surface concentration:
+    #   C(r) = C_s * R*sinh(phi*r/R) / (r*sinh(phi)),  eta = 3/phi^2*(phi/tanh(phi) - 1)
+    phi_check = 5.0
+    k1 = D_lumen * (phi_check / R_inner)**2
+    G_dirichlet = boundary_conductance(grid, D_lumen, np.inf)
+
+    C_numerical = steady_first_order_profile(
+        grid, D_lumen, k1, G_dirichlet, C_S0)
+
+    r = grid["r_cell"]
+    C_analytical = C_S0 * R_inner * np.sinh(phi_check * r / R_inner) / (
+        r * np.sinh(phi_check))
+
+    profile_error = np.max(np.abs(C_numerical - C_analytical) / C_analytical)
+
+    eta_numerical = np.sum(C_numerical * grid["V_cell"]) / (C_S0 * V_inner)
+    eta_analytical = spherical_effectiveness(phi_check)
+
+    assert profile_error < 5e-3
+    assert np.isclose(eta_numerical, eta_analytical, rtol=5e-3, atol=0)
+
+    print("Radial grid verification: PASSED")
+    print(f"Cells: {grid['n']}, cell width: {(grid['r_face'][1])*1e9:.4f} nm")
+    print(f"Sum of cell volumes / V_inner: {grid['V_cell'].sum()/V_inner:.12f}")
+    print(f"Max profile error vs analytical (phi = 5): {profile_error:.3e}")
+    print(f"Effectiveness (FV vs analytical, phi = 5): "
+          f"{eta_numerical:.6f} vs {eta_analytical:.6f}")
+
+    # Figure 11: Finite-volume profile versus analytical solution.
+    plt.figure(figsize=(8, 5))
+    plt.plot(r*1e9, C_numerical/C_S0, label="Finite volume")
+    plt.plot(r*1e9, C_analytical/C_S0, "--", label="Analytical")
+    plt.xlabel("Radius (nm)")
+    plt.ylabel("C / C_surface")
+    plt.title("Finite-Volume Verification (First-Order, Thiele Modulus = 5)")
+    plt.legend()
+    plt.grid(alpha=0.3)
+    plt.tight_layout()
+    plt.show()
+
+    return {
+        "grid": grid,
+        "profile_error": profile_error,
+        "eta_numerical": eta_numerical,
+        "eta_analytical": eta_analytical}
 
 # SECTION 9: TRANSIENT REACTION-DIFFUSION MODEL
-# --------------------------------------------------------------
+# State vector: y = [C_1 ... C_N (lumen cells), C_S_bulk, C_P_bulk]
+# Product formed in the lumen is released to the bulk immediately (as in Part 1).
+# Substrate balance: bulk + lumen. Product balance: bulk only.
 
-# Construct the system of finite-volume differential equations.
-# Couple the internal concentration profile to the bulk batch reactor.
-# Include substrate accumulation inside the lumen.
-# Solve the system using solve_ivp with BDF or Radau.
-# Calculate the volume-integrated reaction rate.
-# Calculate the transient effectiveness factor.
-# Calculate substrate conversion and product yield.
-# Generate radial concentration profiles at different times.
-# Compare the steady-state results against the well-mixed model in Section 6.
-# Verify conservation across the bulk liquid and internal lumen.
+def batch_lumen_rhs(
+    t, y, grid, G_face, G_out, Vmax, Km, shell_number, reactor_volume):
+
+    n = grid["n"]
+    C = y[:n]
+    C_bulk = y[n]
+
+    dC_dt, F_out = lumen_derivatives(
+        C, C_bulk, grid, G_face, G_out, Vmax, Km)
+
+    reaction_per_shell = np.sum(mm_rate(C, Vmax, Km) * grid["V_cell"])  # [mol/s]
+
+    dC_bulk_dt = shell_number * F_out / reactor_volume
+    dC_P_dt = shell_number * reaction_per_shell / reactor_volume
+
+    return np.concatenate([dC_dt, [dC_bulk_dt, dC_P_dt]])
+
+
+# Solve the coupled lumen + bulk batch reactor.
+def solve_lumen_batch(
+    permeability, kL=np.inf, times=None, grid=grid, D=D_lumen,
+    Vmax=Vmax_shell, Km=Km, C_S_bulk0=C_S0, C_P_bulk0=C_P0,
+    C_in_init=C_S_in0):
+
+    if times is None:
+        times = t_eval
+
+    n = grid["n"]
+    V_cell = grid["V_cell"]
+    V_lumen = V_cell.sum()
+
+    G_face = face_conductances(grid, D)
+    G_out = boundary_conductance(grid, D, permeability, kL)
+
+    y0 = np.concatenate([
+        initial_profile(grid, C_in_init), [C_S_bulk0, C_P_bulk0]])
+
+    solution = solve_ivp(
+        batch_lumen_rhs,
+        (times[0], times[-1]),
+        y0,
+        args=(grid, G_face, G_out, Vmax, Km, N_shells, V_reactor),
+        method=solver_method,
+        t_eval=times,
+        rtol=rtol,
+        atol=atol)
+
+    if not solution.success:
+        raise RuntimeError(solution.message)
+
+    C_cells = solution.y[:n]
+    C_bulk = solution.y[n]
+    C_P = solution.y[n + 1]
+
+    # Volume-integrated reaction rate per shell [mol/s].
+    rate_shell = V_cell @ mm_rate(C_cells, Vmax, Km)
+
+    # Transient effectiveness factor: actual rate / rate at bulk concentration.
+    unrestricted = V_lumen * mm_rate(C_bulk, Vmax, Km)
+    eta = np.divide(
+        rate_shell, unrestricted,
+        out=np.full_like(rate_shell, np.nan), where=unrestricted > 0)
+
+    # Substrate held inside the lumens [mol/m^3 of reactor].
+    lumen_substrate = N_shells * (V_cell @ C_cells) / V_reactor
+
+    # Conversion = fraction of substrate consumed by reaction (bulk + lumen substrate remaining).
+    X = conversion(C_S_bulk0, C_bulk + lumen_substrate)
+    Y = product_yield(C_S_bulk0, C_P_bulk0, C_P)
+
+    # Conservation across bulk liquid and internal lumens: S_bulk + S_lumen + P.
+    total = C_bulk + lumen_substrate + C_P
+    conservation_error = np.abs(total - total[0]) / total[0]
+
+    return {
+        "time": solution.t,
+        "C_cells": C_cells,
+        "C_bulk": C_bulk,
+        "C_P": C_P,
+        "rate_shell": rate_shell,
+        "eta": eta,
+        "X": X,
+        "Y": Y,
+        "conservation_error": conservation_error,
+        "grid": grid,
+        "solution": solution}
+
+
+# Steady-state radial profile at a fixed bulk concentration.
+# Newton iteration on the cell flux balances (tridiagonal Jacobian).
+def steady_lumen_profile(
+    C_bulk, permeability, kL=np.inf, grid=grid, D=D_lumen,
+    Vmax=Vmax_shell, Km=Km):
+
+    n = grid["n"]
+    V_cell = grid["V_cell"]
+    V_lumen = V_cell.sum()
+
+    G = face_conductances(grid, D)
+    G_out = boundary_conductance(grid, D, permeability, kL)
+    G[-1] = G_out
+
+    # Initial guess: well-mixed interior from Section 6 with combined permeability.
+    P_eff = combined_permeability(permeability, kL)
+
+    C = np.full(n, internal_concentration(
+        C_bulk, P_eff, A_shell, V_lumen, Vmax, Km))
+
+    converged = False
+
+    for _ in range(50):
+
+        flux = np.zeros(n + 1)
+        flux[1:-1] = G[1:-1] * (C[:-1] - C[1:])
+        flux[-1] = G_out * (C[-1] - C_bulk)
+
+        F = flux[:-1] - flux[1:] - V_cell * mm_rate(C, Vmax, Km)   # [mol/s]
+
+        drate_dC = Vmax * Km / (Km + np.maximum(C, 0.0))**2
+
+        banded = np.zeros((3, n))
+        banded[1] = -(G[:-1] + G[1:]) - V_cell * drate_dC
+        banded[0, 1:] = G[1:n]
+        banded[2, :-1] = G[1:n]
+
+        dC = solve_banded((1, 1), banded, -F)
+        C = np.maximum(C + dC, 0.0)
+
+        if np.max(np.abs(dC)) < 1e-10 * max(C_bulk, 1e-12):
+            converged = True
+            break
+
+    if not converged:
+        raise RuntimeError("Steady-state lumen solution did not converge.")
+
+    rate_shell = V_cell @ mm_rate(C, Vmax, Km)
+    eta = rate_shell / (V_lumen * mm_rate(C_bulk, Vmax, Km))
+
+    return C, eta
+
+
+# Compare the steady radial model with the well-mixed shell model (Section 6).
+def compare_steady_models(C_bulk, permeability, kL=np.inf):
+
+    _, eta_radial = steady_lumen_profile(C_bulk, permeability, kL)
+
+    P_eff = combined_permeability(permeability, kL)
+    eta_mixed = shell_state(
+        C_bulk, P_eff, A_shell, V_inner, Vmax_shell, Km)["eta"]
+
+    return eta_radial, eta_mixed, abs(eta_radial - eta_mixed) / eta_mixed
+
+
+def run_section9():
+
+    profile_times = np.array([0.0, 0.25, 0.5, 1.0, 2.0, 5.0, t_batch])
+    times = np.unique(np.concatenate([t_eval, profile_times]))
+
+    result = solve_lumen_batch(P_shell, times=times)
+
+    time = result["time"]
+    C_cells = result["C_cells"]
+    C_bulk = result["C_bulk"]
+    r_cell = result["grid"]["r_cell"]
+
+    # Reference solutions: free enzyme and well-mixed shell (Sections 3 and 6).
+    free_solution = solve_free_batch(C_S0, C_P0, Vmax_free, Km, t_eval)
+    X_free = conversion(C_S0, free_solution.y[0])
+
+    mixed_solution = solve_encapsulated_batch(P_shell)
+    X_mixed = conversion(C_S0, mixed_solution.y[0])
+
+    X_radial_on_eval = np.interp(t_eval, time, result["X"])
+
+    # Verification.
+    assert np.max(result["conservation_error"]) < 1e-6
+    assert np.min(C_cells) >= -1e-7
+    assert np.all(C_cells <= C_S0 + 1e-7)
+    assert np.all(C_bulk <= C_S0 + 1e-9)
+    assert np.all(np.diff(result["C_P"]) >= -1e-9)
+    assert np.all(X_radial_on_eval <= X_free + 1e-7)
+
+    eta_final = result["eta"][-1]
+    eta_mixed_final = shell_state(
+        C_bulk[-1], P_shell, A_shell, V_inner, Vmax_shell, Km)["eta"]
+
+    assert np.isclose(eta_final, eta_mixed_final, rtol=1e-3, atol=0)
+    assert np.isclose(
+        result["X"][-1], X_mixed[-1], rtol=5e-3, atol=0)
+
+    # Steady-state comparison with the well-mixed model at two permeabilities.
+    eta_radial_test, eta_mixed_test, diff_test = compare_steady_models(
+        C_S0, P_shell)
+    eta_radial_geo, eta_mixed_geo, diff_geo = compare_steady_models(
+        C_S0, P_shell_S)
+
+    assert diff_test < 1e-3
+    assert diff_geo < 1e-3
+
+    print("Radial reaction-diffusion model verification: PASSED")
+    print("Conservation across bulk and lumen: PASSED")
+
+    print("\nTRANSIENT RADIAL MODEL")
+    print(f"Test permeability: {P_shell:.6e} m/s")
+    print(f"Final conversion (radial): {result['X'][-1]*100:.4f}%")
+    print(f"Final conversion (well-mixed, Section 6): {X_mixed[-1]*100:.4f}%")
+    print(f"Final conversion (free enzyme): {X_free[-1]*100:.4f}%")
+    print(f"Final yield (radial): {result['Y'][-1]*100:.4f}%")
+    print(f"Final effectiveness (radial): {eta_final:.6f}")
+    print(f"Maximum conservation error: {np.max(result['conservation_error']):.3e}")
+
+    print("\nSTEADY-STATE COMPARISON WITH SECTION 6")
+    print(f"Test permeability     - radial: {eta_radial_test:.6f}, "
+          f"well-mixed: {eta_mixed_test:.6f}, relative difference: {diff_test:.3e}")
+    print(f"Geometry permeability - radial: {eta_radial_geo:.6f}, "
+          f"well-mixed: {eta_mixed_geo:.6f}, relative difference: {diff_geo:.3e}")
+
+    # Figure 12: Radial concentration profiles at different times.
+    plt.figure(figsize=(8, 5))
+    for t_p in profile_times:
+        k = np.searchsorted(time, t_p)
+        plt.plot(r_cell*1e9, C_cells[:, k], label=f"t = {time[k]:g} s")
+    plt.xlabel("Radius (nm)")
+    plt.ylabel("Internal Substrate Concentration (mM)")
+    plt.title("Radial Substrate Profiles Inside the Lumen")
+    plt.legend()
+    plt.grid(alpha=0.3)
+    plt.tight_layout()
+
+    # Figure 13: Conversion versus time for the three models.
+    plt.figure(figsize=(8, 5))
+    plt.plot(t_eval/60, X_free*100, label="Free enzyme")
+    plt.plot(t_eval/60, X_mixed*100, "--", label="Well-mixed shell (Section 6)")
+    plt.plot(time/60, result["X"]*100, ":", label="Radial finite volume")
+    plt.xlabel("Time (min)")
+    plt.ylabel("Substrate Conversion (%)")
+    plt.title("Conversion: Free, Well-Mixed and Radial Models")
+    plt.legend()
+    plt.grid(alpha=0.3)
+    plt.tight_layout()
+
+    # Figure 14: Transient effectiveness factor.
+    plt.figure(figsize=(8, 5))
+    plt.semilogx(time[1:], result["eta"][1:], label="Radial (transient)")
+    plt.axhline(eta_mixed_final, linestyle="--", label="Well-mixed steady (Section 6)")
+    plt.xlabel("Time (s)")
+    plt.ylabel("Effectiveness Factor")
+    plt.title("Transient Effectiveness Factor")
+    plt.ylim(0, 1.05)
+    plt.legend()
+    plt.grid(alpha=0.3)
+    plt.tight_layout()
+
+    # Figure 15: Conservation error versus time.
+    plt.figure(figsize=(8, 5))
+    plt.semilogy(time/60, np.maximum(result["conservation_error"], 1e-20))
+    plt.xlabel("Time (min)")
+    plt.ylabel("Relative Conservation Error")
+    plt.title("Substrate + Product Conservation (Bulk + Lumen)")
+    plt.grid(alpha=0.3)
+    plt.tight_layout()
+    plt.show()
+
+    return result
 
 # SECTION 10: EXTERNAL MASS TRANSFER
-# --------------------------------------------------------------
+# Stirred-tank geometry (assumed standard configuration: liquid height = tank diameter,
+# impeller diameter = tank diameter / 3, turbulent flat-blade turbine).
 
-# Calculate the characteristic particle diameter.
-# Establish a justified relationship between mixing rate and particle-fluid relative velocity.
-# Calculate the Reynolds number: Re = rho*u*d_particle/mu.
-# Calculate the Schmidt number: Sc = mu/(rho*D).
-# Select an appropriate Sherwood number correlation.
-# Calculate the external mass-transfer coefficient: kL = Sh*D/d_particle.
-# Combine external film and shell transport resistances using the same reference area.
-# Modify the external boundary condition.
-# Investigate the effect of mixing rate on effectiveness.
-# Verify the stagnant-sphere limiting case: Sh = 2.
+T_tank = (4 * V_reactor / np.pi)**(1/3)   # Tank diameter [m]
+D_impeller = T_tank / 3                   # Impeller diameter [m]
+Np_impeller = 5.0                         # Impeller power number [-], assumed
+nu = mu / rho                             # Kinematic viscosity [m^2/s]
+
+N_rpm_min = 50.0                          # Lower mixing-rate bound [rpm]
+N_rpm_max = 1500.0                        # Upper mixing-rate bound [rpm]
+N_rpm_sweep = 30                          # Number of mixing-rate points
+
+# Characteristic particle diameter [m].
+d_particle = 2 * R_shell
+
+
+# Mean energy dissipation rate per unit mass [W/kg]: eps = Np*N^3*D^5/V.
+def energy_dissipation(N_rpm):
+
+    N_rps = N_rpm / 60.0
+
+    return Np_impeller * N_rps**3 * D_impeller**5 / V_reactor
+
+
+# Kolmogorov microscale of the turbulence [m].
+def kolmogorov_scale(eps):
+
+    return (nu**3 / eps)**0.25
+
+
+# Particle-fluid relative velocity from the mixing rate [m/s].
+# A neutrally buoyant particle moves with the eddies at its own length scale:
+#   d <= Kolmogorov scale (viscous range): u = d*sqrt(eps/nu)
+#   d >  Kolmogorov scale (inertial range): u = (eps*d)^(1/3)
+# The two expressions are equal at d = Kolmogorov scale.
+def relative_velocity(N_rpm, d):
+
+    if N_rpm <= 0:
+        return 0.0
+
+    eps = energy_dissipation(N_rpm)
+
+    if d <= kolmogorov_scale(eps):
+        return d * np.sqrt(eps / nu)
+
+    return (eps * d)**(1/3)
+
+
+def reynolds_number(u, d):
+
+    return rho * u * d / mu
+
+
+def schmidt_number(D):
+
+    return mu / (rho * D)
+
+
+# Ranz-Marshall correlation for a sphere: Sh = 2 + 0.6*Re^(1/2)*Sc^(1/3).
+# Re = 0 gives the stagnant-sphere limit Sh = 2.
+def sherwood_number(Re, Sc):
+
+    if Re < 0 or Sc <= 0:
+        raise ValueError("Invalid Reynolds or Schmidt number.")
+
+    return 2.0 + 0.6 * np.sqrt(Re) * Sc**(1/3)
+
+
+# External mass-transfer coefficient: kL = Sh*D/d_particle [m/s].
+def mass_transfer(N_rpm, D, d=d_particle):
+
+    u = relative_velocity(N_rpm, d)
+    Re = reynolds_number(u, d)
+    Sc = schmidt_number(D)
+    Sh = sherwood_number(Re, Sc)
+
+    eps = energy_dissipation(N_rpm) if N_rpm > 0 else 0.0
+
+    return {
+        "N_rpm": N_rpm,
+        "eps": eps,
+        "kolmogorov": kolmogorov_scale(eps) if eps > 0 else np.inf,
+        "u_rel": u,
+        "Re": Re,
+        "Sc": Sc,
+        "Sh": Sh,
+        "kL": Sh * D / d}
+
+
+# Fraction of the total external + shell resistance caused by the liquid film.
+def film_resistance_fraction(permeability, kL):
+
+    R_film = resistance(kL)
+    R_wall = resistance(permeability)
+
+    return R_film / (R_film + R_wall)
+
+
+# Verify the limiting cases of the external mass-transfer model.
+def verify_external_model():
+
+    # Stagnant sphere: Sh = 2 and kL = 2*D/d.
+    stagnant = mass_transfer(0.0, D_S)
+
+    assert np.isclose(stagnant["Sh"], 2.0, rtol=0, atol=1e-14)
+    assert np.isclose(stagnant["kL"], 2 * D_S / d_particle, rtol=1e-14, atol=0)
+
+    # The two slip-velocity expressions agree at the Kolmogorov scale.
+    eps_check = energy_dissipation(N_RPM)
+    eta_K = kolmogorov_scale(eps_check)
+
+    u_viscous = eta_K * np.sqrt(eps_check / nu)
+    u_inertial = (eps_check * eta_K)**(1/3)
+
+    assert np.isclose(u_viscous, u_inertial, rtol=1e-10, atol=0)
+
+    # Sherwood number never decreases with mixing rate.
+    Sh_values = [mass_transfer(n, D_S)["Sh"] for n in [10, 100, 1000]]
+    assert np.all(np.diff(Sh_values) >= 0)
+
+    # No film (kL = inf) must reproduce the Section 9 boundary.
+    assert np.isclose(
+        boundary_conductance(grid, D_lumen, P_shell, np.inf),
+        boundary_conductance(grid, D_lumen, P_shell),
+        rtol=1e-14, atol=0)
+
+    # Series resistances: 1/P_eff = 1/P_shell + 1/kL.
+    kL_check = 1.0e-4
+    P_eff = combined_permeability(P_shell, kL_check)
+
+    assert np.isclose(
+        1/P_eff, 1/P_shell + 1/kL_check, rtol=1e-12, atol=0)
+
+    print("External mass-transfer verification: PASSED")
+
+
+def run_section10():
+
+    verify_external_model()
+
+    mt = mass_transfer(N_RPM, D_S)
+
+    Re_impeller = rho * (N_RPM / 60.0) * D_impeller**2 / mu
+
+    P_cases = [
+        ("Test permeability", P_shell),
+        ("Geometry-derived permeability", P_shell_S)]
+
+    # Steady-state check: radial model with film vs Section 6 with combined permeability.
+    comparison = {}
+    for label, permeability in P_cases:
+        eta_rad, eta_mix, diff = compare_steady_models(C_S0, permeability, mt["kL"])
+        eta_no_film = compare_steady_models(C_S0, permeability)[0]
+        comparison[label] = (eta_rad, eta_mix, diff, eta_no_film)
+        assert diff < 1e-3
+
+    print("Film + shell resistance combination: PASSED")
+
+    print("\nEXTERNAL MASS TRANSFER (baseline mixing)")
+    print(f"Particle diameter: {d_particle*1e9:.1f} nm")
+    print(f"Impeller speed: {N_RPM} rpm, impeller Reynolds number: {Re_impeller:.0f}")
+    print(f"Energy dissipation: {mt['eps']:.4e} W/kg")
+    print(f"Kolmogorov scale: {mt['kolmogorov']*1e6:.2f} um")
+    print(f"Relative velocity: {mt['u_rel']:.4e} m/s")
+    print(f"Reynolds number: {mt['Re']:.4e}")
+    print(f"Schmidt number: {mt['Sc']:.2f}")
+    print(f"Sherwood number: {mt['Sh']:.6f}")
+    print(f"kL: {mt['kL']:.6e} m/s")
+
+    print("\nSTEADY-STATE EFFECTIVENESS WITH EXTERNAL FILM")
+    for label, permeability in P_cases:
+        eta_rad, eta_mix, diff, eta_no_film = comparison[label]
+        print(f"{label} ({permeability:.4e} m/s): "
+              f"film resistance {film_resistance_fraction(permeability, mt['kL'])*100:.4f}%, "
+              f"eta with film {eta_rad:.6f}, without film {eta_no_film:.6f}")
+
+    # Effect of mixing rate on effectiveness.
+    rpm_values = np.logspace(
+        np.log10(N_rpm_min), np.log10(N_rpm_max), N_rpm_sweep)
+
+    mt_values = [mass_transfer(n, D_S) for n in rpm_values]
+    Sh_values = np.array([m["Sh"] for m in mt_values])
+    kL_values = np.array([m["kL"] for m in mt_values])
+
+    eta_sweep = {}
+    film_sweep = {}
+    for label, permeability in P_cases:
+        eta_sweep[label] = np.array([
+            compare_steady_models(C_S0, permeability, kL)[0]
+            for kL in kL_values])
+        film_sweep[label] = np.array([
+            film_resistance_fraction(permeability, kL)
+            for kL in kL_values])
+
+    # Batch reactor with and without the external film.
+    batch = {}
+    for label, permeability in P_cases:
+        batch[label] = (
+            solve_lumen_batch(permeability),
+            solve_lumen_batch(permeability, kL=mt["kL"]))
+
+    for label, permeability in P_cases:
+        no_film, with_film = batch[label]
+        assert np.max(with_film["conservation_error"]) < 1e-6
+        assert with_film["X"][-1] <= no_film["X"][-1] + 1e-9
+
+    free_solution = solve_free_batch(C_S0, C_P0, Vmax_free, Km, t_eval)
+    X_free = conversion(C_S0, free_solution.y[0])
+
+    print("\nBATCH REACTOR PERFORMANCE WITH EXTERNAL FILM")
+    print(f"Free-enzyme conversion: {X_free[-1]*100:.4f}%")
+    for label, permeability in P_cases:
+        no_film, with_film = batch[label]
+        print(f"{label}: without film {no_film['X'][-1]*100:.4f}%, "
+              f"with film {with_film['X'][-1]*100:.4f}%")
+
+    # Figure 16: Sherwood number excess over the stagnant limit versus mixing rate.
+    plt.figure(figsize=(8, 5))
+    plt.loglog(rpm_values, Sh_values - 2.0)
+    plt.axvline(N_RPM, linestyle=":", label="Baseline mixing rate")
+    plt.xlabel("Impeller Speed (rpm)")
+    plt.ylabel("Sh - 2")
+    plt.title("Sherwood Number Above the Stagnant-Sphere Limit")
+    plt.legend()
+    plt.grid(alpha=0.3, which="both")
+    plt.tight_layout()
+
+    # Figure 17: Film resistance fraction versus mixing rate.
+    plt.figure(figsize=(8, 5))
+    for label, _ in P_cases:
+        plt.loglog(rpm_values, film_sweep[label]*100, label=label)
+    plt.axvline(N_RPM, linestyle=":", label="Baseline mixing rate")
+    plt.xlabel("Impeller Speed (rpm)")
+    plt.ylabel("Film Share of Total Resistance (%)")
+    plt.title("External Film Resistance vs. Mixing Rate")
+    plt.legend()
+    plt.grid(alpha=0.3, which="both")
+    plt.tight_layout()
+
+    # Figure 18: Effectiveness factor versus mixing rate.
+    plt.figure(figsize=(8, 5))
+    for label, permeability in P_cases:
+        plt.semilogx(rpm_values, eta_sweep[label], label=label)
+        plt.axhline(
+            comparison[label][3], linestyle="--", alpha=0.6,
+            label=f"{label}, no film")
+    plt.axvline(N_RPM, linestyle=":", label="Baseline mixing rate")
+    plt.xlabel("Impeller Speed (rpm)")
+    plt.ylabel("Effectiveness Factor")
+    plt.title("Effectiveness Factor vs. Mixing Rate")
+    plt.ylim(0, 1.05)
+    plt.legend()
+    plt.grid(alpha=0.3)
+    plt.tight_layout()
+
+    # Figure 19: Conversion versus time with and without the external film.
+    plt.figure(figsize=(8, 5))
+    plt.plot(t_eval/60, X_free*100, label="Free enzyme")
+    for label, _ in P_cases:
+        no_film, with_film = batch[label]
+        plt.plot(no_film["time"]/60, no_film["X"]*100, "--",
+                 label=f"{label}, no film")
+        plt.plot(with_film["time"]/60, with_film["X"]*100, ":",
+                 label=f"{label}, with film")
+    plt.xlabel("Time (min)")
+    plt.ylabel("Substrate Conversion (%)")
+    plt.title("Conversion With and Without External Film")
+    plt.legend()
+    plt.grid(alpha=0.3)
+    plt.tight_layout()
+    plt.show()
+
+    return {
+        "mass_transfer": mt,
+        "rpm_values": rpm_values,
+        "Sh_values": Sh_values,
+        "kL_values": kL_values,
+        "eta_sweep": eta_sweep,
+        "film_sweep": film_sweep,
+        "batch": batch}
 
 # SECTION 11: COFACTOR AND PRODUCT INHIBITION
 # --------------------------------------------------------------
