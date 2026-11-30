@@ -222,8 +222,7 @@ def solve_free_batch(C_S0, C_P0, Vmax, Km, times):
         method=solver_method,
         t_eval=times,
         rtol=rtol,
-        atol=atol
-    )
+        atol=atol)
 
     if not solution.success:
         raise RuntimeError(solution.message)
@@ -271,8 +270,7 @@ def calculate_errors(numerical, analytical):
     absolute_error = np.abs(numerical - analytical)
 
     relative_error = absolute_error / np.maximum(
-        np.abs(analytical), 1e-15
-    )
+        np.abs(analytical), 1e-15)
 
     return absolute_error, relative_error
 
@@ -298,12 +296,10 @@ def verify_kinetic_limits(Vmax, Km):
     rate_zero_order = Vmax
 
     assert np.isclose(
-        rate_low, rate_first_order, rtol=1e-5, atol=0
-    )
+        rate_low, rate_first_order, rtol=1e-5, atol=0)
 
     assert np.isclose(
-        rate_high, rate_zero_order, rtol=1e-5, atol=0
-    )
+        rate_high, rate_zero_order, rtol=1e-5, atol=0)
 
     print("Michaelis-Menten limiting cases: PASSED")
 
@@ -323,8 +319,7 @@ def renkin(solute_radius, pore_radius):
     lam = np.clip(lam, 0, 1)
 
     H = (1 - lam)**2 * (
-        1 - 2.1044*lam + 2.089*lam**3 - 0.948*lam**5
-    )
+        1 - 2.1044*lam + 2.089*lam**3 - 0.948*lam**5)
 
     return np.clip(H, 0, 1)
 
@@ -353,8 +348,7 @@ def shell_permeability(
         raise ValueError("Shell thickness must be positive.")
 
     epsilon_local = porosity(
-        pore_radius, pore_number, shell_radius
-    )
+        pore_radius, pore_number, shell_radius)
 
     H = renkin(solute_radius, pore_radius)
 
