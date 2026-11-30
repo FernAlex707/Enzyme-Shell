@@ -980,7 +980,6 @@ def run_part1():
         "effectiveness_values": eta_values,
         "damkohler_values": Da_values}
 
-
 # PART 2
 # --------------------------------------------------------------
 
