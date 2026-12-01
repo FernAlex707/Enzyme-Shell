@@ -4,11 +4,44 @@
 # NAD = Oxidized cofactor
 # NADH = Reduced cofactor
 
+import os
+import re
+
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")     # Save figures to files without opening windows
 import matplotlib.pyplot as plt
 
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq, least_squares
+from scipy.special import lambertw
+from scipy.sparse import csr_matrix
+
+from functools import lru_cache
+
+# Figures are saved as PNG files in a "figures" folder next to this script.
+FIGURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
+figure_count = 0
+
+
+# Save every open figure, named by number and title, then close them.
+def save_figures():
+
+    global figure_count
+    os.makedirs(FIGURE_DIR, exist_ok=True)
+
+    for number in plt.get_fignums():
+
+        fig = plt.figure(number)
+        figure_count += 1
+
+        title = fig.axes[0].get_title() if fig.axes else ""
+        name = re.sub(r"[^A-Za-z0-9]+", "_", title).strip("_").lower()
+
+        fig.savefig(os.path.join(FIGURE_DIR, f"fig{figure_count:02d}_{name}.png"), dpi=200)
+
+    plt.close("all")
+    print(f"Figures saved to: {FIGURE_DIR}")
 
 # SECTION 1: INITIAL CONDITIONS AND MODEL PARAMETERS
 # --------------------------------------------------------------
@@ -229,6 +262,15 @@ def solve_free_batch(C_S0, C_P0, Vmax, Km, times):
 
     return solution
 
+
+# Baseline free-enzyme solution, solved once and reused by every section.
+# Uses the Section 1 baseline parameters; call solve_free_batch directly
+# for any case where those parameters are changed.
+@lru_cache(maxsize=None)
+def free_reference():
+
+    return solve_free_batch(C_S0, C_P0, Vmax_free, Km, t_eval)
+
 # Conversion represents the fraction of initial substrate consumed.
 def conversion(C_initial, C_current):
 
@@ -246,8 +288,26 @@ def product_yield(C_S_initial, C_P_initial, C_P_current):
 # SECTION 4: FREE-ENZYME MODEL VERIFICATION
 # --------------------------------------------------------------
 
-# Integrated Michaelis-Menten equation.
+# Integrated Michaelis-Menten equation, solved exactly with the Lambert W function:
+#   C_S(t) = Km * W( (C_S0/Km) * exp((C_S0 - Vmax*t)/Km) )
+# Accepts a single time or an array of times.
 def analytical_mm(t, C_S0, Vmax, Km):
+
+    t_array = np.asarray(t, dtype=float)
+
+    if C_S0 / Km < 600:
+        argument = (C_S0 / Km) * np.exp((C_S0 - Vmax * t_array) / Km)
+        C_S = Km * np.real(lambertw(argument))
+
+    else:
+        # exp() would overflow for C_S0 >> Km, so fall back to root finding.
+        C_S = np.vectorize(analytical_mm_brentq)(t_array, C_S0, Vmax, Km)
+
+    return C_S if C_S.ndim else float(C_S)
+
+
+# Root-finding version of the integrated Michaelis-Menten equation (fallback).
+def analytical_mm_brentq(t, C_S0, Vmax, Km):
 
     if t == 0 or Vmax == 0:
         return C_S0
@@ -409,11 +469,11 @@ def internal_concentration(
     Da = Vmax * volume / (Km * permeability * area)
     s_out = C_out / Km
 
-    def residual(x):
-
-        return 1 - x - Da*x/(1 + s_out*x)
-
-    x = brentq(residual, 0, 1, xtol=1e-15)
+    # The balance 1 - x - Da*x/(1 + s_out*x) = 0 rearranges to the quadratic
+    #   s_out*x^2 + (1 + Da - s_out)*x - 1 = 0,
+    # whose positive root (0 < x <= 1) is written in a form that avoids cancellation.
+    b = 1 + Da - s_out
+    x = 2 / (b + np.sqrt(b*b + 4*s_out))
 
     C_in = x * C_out
 
@@ -685,8 +745,7 @@ def verify_shell_model():
 def run_part1():
 
     # Solve the free-enzyme reference reactor.
-    free_solution = solve_free_batch(
-        C_S0, C_P0, Vmax_free, Km, t_eval)
+    free_solution = free_reference()
 
     time = free_solution.t
 
@@ -697,9 +756,7 @@ def run_part1():
     Y_free = product_yield(C_S0, C_P0, C_P_free)
 
     # Compare the numerical solution against the integrated Michaelis-Menten equation.
-    C_S_analytical = np.array([
-        analytical_mm(t, C_S0, Vmax_free, Km)
-        for t in time])
+    C_S_analytical = analytical_mm(time, C_S0, Vmax_free, Km)
 
     absolute_error, relative_error = calculate_errors(
         C_S_free, C_S_analytical
@@ -962,7 +1019,7 @@ def run_part1():
     plt.legend()
     plt.grid(alpha=0.3)
     plt.tight_layout()
-    plt.show()
+    save_figures()
 
     return {
         "free_solution": free_solution,
@@ -1055,7 +1112,8 @@ def boundary_conductance(grid, D, permeability, kL=np.inf, area_ref=A_shell):
 
 
 # Right-hand side of the cell balances at fixed bulk concentration.
-# Returns dC/dt for every cell and the outward flux through the outer boundary [mol/s].
+# Returns dC/dt for every cell, the outward flux through the outer boundary [mol/s]
+# and the Michaelis-Menten rate in each cell (so callers need not recompute it).
 def lumen_derivatives(C, C_bulk, grid, G_face, G_out, Vmax, Km):
 
     flux = np.zeros(grid["n"] + 1)                        # Face fluxes [mol/s]
@@ -1068,7 +1126,7 @@ def lumen_derivatives(C, C_bulk, grid, G_face, G_out, Vmax, Km):
 
     dC_dt = (flux[:-1] - flux[1:]) / grid["V_cell"] - rate
 
-    return dC_dt, flux[-1]
+    return dC_dt, flux[-1], rate
 
 
 # Initial radial concentration profile.
@@ -1084,25 +1142,16 @@ def steady_first_order_profile(grid, D, k1, G_out, C_bulk):
     G = face_conductances(grid, D)
     G[-1] = G_out
 
-    M = np.zeros((n, n))
+    # Tridiagonal system in banded storage: row 0 = upper, 1 = main, 2 = lower diagonal.
+    banded = np.zeros((3, n))
+    banded[0, 1:] = G[1:n]
+    banded[1] = -(G[:-1] + G[1:]) - k1 * grid["V_cell"]
+    banded[2, :-1] = G[1:n]
+
     b = np.zeros(n)
+    b[-1] = -G_out * C_bulk
 
-    for i in range(n):
-
-        if i > 0:
-            M[i, i - 1] += G[i]
-            M[i, i] -= G[i]
-
-        M[i, i] -= G[i + 1]
-
-        if i < n - 1:
-            M[i, i + 1] += G[i + 1]
-        else:
-            b[i] = -G[n] * C_bulk
-
-        M[i, i] -= k1 * grid["V_cell"][i]
-
-    return np.linalg.solve(M, b)
+    return solve_banded((1, 1), banded, b)
 
 
 grid = build_radial_grid()
@@ -1120,7 +1169,7 @@ def run_section8():
     G_face = face_conductances(grid, D_lumen)
     G_out = boundary_conductance(grid, D_lumen, P_shell)
 
-    dC_dt, F_out = lumen_derivatives(
+    dC_dt, F_out, _ = lumen_derivatives(
         np.full(grid["n"], C_S0), C_S0, grid, G_face, G_out, 0.0, Km)
 
     assert np.max(np.abs(dC_dt)) < 1e-12
@@ -1165,7 +1214,7 @@ def run_section8():
     plt.legend()
     plt.grid(alpha=0.3)
     plt.tight_layout()
-    plt.show()
+    save_figures()
 
     return {
         "grid": grid,
@@ -1185,15 +1234,37 @@ def batch_lumen_rhs(
     C = y[:n]
     C_bulk = y[n]
 
-    dC_dt, F_out = lumen_derivatives(
+    dC_dt, F_out, rate = lumen_derivatives(
         C, C_bulk, grid, G_face, G_out, Vmax, Km)
 
-    reaction_per_shell = np.sum(mm_rate(C, Vmax, Km) * grid["V_cell"])  # [mol/s]
+    reaction_per_shell = rate @ grid["V_cell"]  # [mol/s]
 
     dC_bulk_dt = shell_number * F_out / reactor_volume
     dC_P_dt = shell_number * reaction_per_shell / reactor_volume
 
     return np.concatenate([dC_dt, [dC_bulk_dt, dC_P_dt]])
+
+
+# Sparsity pattern of the Jacobian of batch_lumen_rhs.
+# Each lumen cell depends only on its neighbours (tridiagonal block); the outer cell
+# also depends on the bulk substrate; the bulk substrate depends on the outer cell
+# and itself; the bulk product depends on every lumen cell (total reaction).
+# Telling the BDF solver this lets it estimate the Jacobian in far fewer RHS calls.
+def lumen_jac_sparsity(n):
+
+    S = np.zeros((n + 2, n + 2), dtype=bool)
+
+    i = np.arange(n)
+    S[i, i] = True
+    S[i[1:], i[:-1]] = True
+    S[i[:-1], i[1:]] = True
+
+    S[n - 1, n] = True       # outer cell <- bulk substrate
+    S[n, n - 1] = True       # bulk substrate <- outer cell
+    S[n, n] = True
+    S[n + 1, :n] = True      # bulk product <- all cells
+
+    return csr_matrix(S)
 
 
 # Solve the coupled lumen + bulk batch reactor.
@@ -1221,6 +1292,7 @@ def solve_lumen_batch(
         y0,
         args=(grid, G_face, G_out, Vmax, Km, N_shells, V_reactor),
         method=solver_method,
+        jac_sparsity=lumen_jac_sparsity(n),
         t_eval=times,
         rtol=rtol,
         atol=atol)
@@ -1344,7 +1416,7 @@ def run_section9():
     r_cell = result["grid"]["r_cell"]
 
     # Reference solutions: free enzyme and well-mixed shell (Sections 3 and 6).
-    free_solution = solve_free_batch(C_S0, C_P0, Vmax_free, Km, t_eval)
+    free_solution = free_reference()
     X_free = conversion(C_S0, free_solution.y[0])
 
     mixed_solution = solve_encapsulated_batch(P_shell)
@@ -1439,7 +1511,7 @@ def run_section9():
     plt.title("Substrate + Product Conservation (Bulk + Lumen)")
     plt.grid(alpha=0.3)
     plt.tight_layout()
-    plt.show()
+    save_figures()
 
     return result
 
@@ -1596,7 +1668,7 @@ def run_section10():
     comparison = {}
     for label, permeability in P_cases:
         eta_rad, eta_mix, diff = compare_steady_models(C_S0, permeability, mt["kL"])
-        eta_no_film = compare_steady_models(C_S0, permeability)[0]
+        eta_no_film = steady_lumen_profile(C_S0, permeability)[1]
         comparison[label] = (eta_rad, eta_mix, diff, eta_no_film)
         assert diff < 1e-3
 
@@ -1632,7 +1704,7 @@ def run_section10():
     film_sweep = {}
     for label, permeability in P_cases:
         eta_sweep[label] = np.array([
-            compare_steady_models(C_S0, permeability, kL)[0]
+            steady_lumen_profile(C_S0, permeability, kL)[1]
             for kL in kL_values])
         film_sweep[label] = np.array([
             film_resistance_fraction(permeability, kL)
@@ -1650,7 +1722,7 @@ def run_section10():
         assert np.max(with_film["conservation_error"]) < 1e-6
         assert with_film["X"][-1] <= no_film["X"][-1] + 1e-9
 
-    free_solution = solve_free_batch(C_S0, C_P0, Vmax_free, Km, t_eval)
+    free_solution = free_reference()
     X_free = conversion(C_S0, free_solution.y[0])
 
     print("\nBATCH REACTOR PERFORMANCE WITH EXTERNAL FILM")
@@ -1714,7 +1786,7 @@ def run_section10():
     plt.legend()
     plt.grid(alpha=0.3)
     plt.tight_layout()
-    plt.show()
+    save_figures()
 
     return {
         "mass_transfer": mt,
@@ -1724,6 +1796,14 @@ def run_section10():
         "eta_sweep": eta_sweep,
         "film_sweep": film_sweep,
         "batch": batch}
+
+# Run all completed Part 2 sections in order.
+def run_part2():
+
+    return {
+        "section8": run_section8(),
+        "section9": run_section9(),
+        "section10": run_section10()}
 
 # SECTION 11: COFACTOR AND PRODUCT INHIBITION
 # --------------------------------------------------------------
