@@ -54,13 +54,25 @@ It prints the verification results and saves every figure as a PNG in `figures/`
 The notebook and the script are *paired* with [jupytext](https://jupytext.readthedocs.io/). The `.py` file uses the "percent" format: every `# %%` line starts a code cell and every `# %% [markdown]` line starts a text cell.
 
 - In **JupyterLab** (with jupytext installed), saving the notebook updates the `.py` file as well, and opening the notebook picks up any changes made to the `.py` file.
-- In **VS Code** or any other editor, the files don't sync on their own. After editing one, run this to update the other:
+- In **VS Code**, install the **Jupytext Sync** extension (see below) and the files sync each time you save.
+- In any other editor, the files don't sync on their own. After editing one, run this to update the other:
 
   ```bash
   jupytext --sync "Enzyme Shells - Skeleton Code.py"
   ```
 
   Jupytext keeps whichever file changed most recently, so sync before you switch from editing one file to editing the other.
+
+#### Using the Jupytext Sync extension in VS Code
+
+[Jupytext Sync](https://marketplace.visualstudio.com/items?itemName=caenrigen.jupytext-sync) (extension ID `caenrigen.jupytext-sync`, source at [jupytext/vscode-jupytext](https://github.com/jupytext/vscode-jupytext)) is a front end for the `jupytext` command. It doesn't include jupytext itself, so complete step 2 first.
+
+1. **Install it.** Open the Extensions view (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>), search for `jupytext-sync`, and install **Jupytext Sync**. You also need Microsoft's **Python** and **Jupyter** extensions to run the notebook.
+2. **Choose the project's Python.** Run **Python: Select Interpreter** from the Command Palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) and pick the `enzyme-shell` conda environment (or `.venv`). The extension looks for jupytext in that interpreter first, and then in any `python` on your `PATH`. To check what it found, run **Jupytext: Locate Python and Jupytext**. If it finds the wrong one, set `jupytextSync.pythonExecutable` in your settings to the full path of the environment's `python`.
+3. **Open the notebook.** Open `Enzyme Shells - Skeleton Code.py`, then run **Jupytext: Open paired Notebook via Jupytext** from the Command Palette. This creates the `.ipynb` if it doesn't exist and opens it in the notebook editor. You don't need **Jupytext: Pair via Jupytext**: the `.py` is already paired, because its header says `formats: ipynb,py:percent`.
+4. **Edit and save.** Saving either file (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) writes the change into the other. Save before you switch to the other file: VS Code won't reload a file that has unsaved edits.
+
+If the files stop syncing, **Jupytext: Show Logs** shows what the extension ran and any errors. You can always fall back to running `jupytext --sync` in a terminal.
 
 Only the `.py` file goes into git (`.gitignore` excludes `*.ipynb`), so **sync before you commit**. If you don't, changes you made in the notebook stay out of the commit. The `.py` is plain code, so its diffs are easy to read; a notebook stores its outputs and images as JSON. If the notebook goes missing or gets into a mess, delete it and run the same `jupytext --sync` command to rebuild it from the script.
 

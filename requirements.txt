@@ -9,6 +9,7 @@ scipy>=1.8
 matplotlib>=3.5
 
 # Running the notebook and keeping it paired with the .py script
-jupytext>=1.16
+# (the VS Code Jupytext Sync extension needs jupytext 1.17.3 or newer)
+jupytext>=1.17.3
 jupyterlab
 ipykernel
