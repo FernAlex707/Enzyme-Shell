@@ -1,6 +1,6 @@
 # Detailed Roadmap: Protein-Shell Immobilized ADH
 
-*The one-page project plan is in the [README](../README.md). This file keeps the full step-by-step roadmap.*
+*The one-page project plan is in the [README](README.md). This file keeps the full step-by-step roadmap.*
 
 A computational modeling course project simulating **alcohol dehydrogenase (ADH)** encapsulated in a porous protein shell. The model couples enzyme kinetics, diffusion through the shell, external mass transfer, temperature effects, and repeated batch cycles with washing and pore blockage.
 
