@@ -47,9 +47,29 @@ To run the script:
 python enzyme_shells.py
 ```
 
-It prints the verification results and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
+It prints the main results (shell geometry, permeabilities, dimensionless groups, conversions) and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
 
-### 4. Keep the two files in sync
+### 4. Run the tests
+
+The checks that the model is right are unit tests in [tests/](tests/), not part of the script. Each one compares the code with an analytical solution, a limiting case or a conservation law. Run them from the project folder:
+
+```bash
+pytest
+```
+
+They take a few seconds. Run them after every change to the model, and before you commit. A failing test means the change broke agreement with a result we know is true, so find out why before going on.
+
+| File | What it checks |
+|---|---|
+| `test_parameters.py` | Free and encapsulated cases have the same total catalytic capacity; `porosity()` rejects impossible pore geometries |
+| `test_free_enzyme.py` | Free-enzyme batch against the integrated Michaelis–Menten equation (Lambert W); mass balance; first- and zero-order limits |
+| `test_shell_transport.py` | Renkin hindrance; well-mixed shell at zero and infinite permeability; η = 1/(1 + Da) in the first-order limit; spherical η limits; Da = φ²/(3 Bi); encapsulated never faster than free |
+| `test_radial.py` | Finite-volume grid geometry; first-order profile against the analytical sinh solution; transient conservation and bounds; radial model against the well-mixed one |
+| `test_external_mass_transfer.py` | Sh = 2 for a stagnant sphere; slip velocity continuous at the Kolmogorov scale; film and shell resistances in series; the film never raises conversion |
+
+When you add a new piece of the model, add its check as a test in the same way.
+
+### 5. Keep the two files in sync
 
 The notebook and the script are *paired* with [jupytext](https://jupytext.readthedocs.io/). The `.py` file uses the "percent" format: every `# %%` line starts a code cell and every `# %% [markdown]` line starts a text cell.
 
