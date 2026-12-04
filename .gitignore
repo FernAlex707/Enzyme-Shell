@@ -228,3 +228,7 @@ __marimo__/
 
 # Figures written by the model script; regenerate them by running it.
 figures/
+
+# Personal VS Code settings stay local; share only the recommended extensions.
+.vscode/*
+!.vscode/extensions.json
