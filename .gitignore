@@ -225,3 +225,6 @@ __marimo__/
 # Jupytext-paired notebook: only the .py is tracked. Rebuild the notebook with
 #   jupytext --sync "Enzyme Shells - Skeleton Code.py"
 *.ipynb
+
+# Figures written by the model script; regenerate them by running it.
+figures/
