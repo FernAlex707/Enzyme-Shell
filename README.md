@@ -33,10 +33,10 @@ pip install -r requirements.txt
 
 ### 3. Run the model
 
-The model is in `Enzyme Shells - Skeleton Code.py`. You can run it as a plain Python script or as a Jupyter notebook. Only the `.py` file is kept in git. To make the notebook, `Enzyme Shells - Skeleton Code.ipynb`, from it, run:
+The model is in `enzyme_shells.py`. You can run it as a plain Python script or as a Jupyter notebook. Only the `.py` file is kept in git. To make the notebook, `enzyme_shells.ipynb`, from it, run:
 
 ```bash
-jupytext --sync "Enzyme Shells - Skeleton Code.py"
+jupytext --sync enzyme_shells.py
 ```
 
 The notebook has the same code, with a heading for each section.
@@ -44,12 +44,32 @@ The notebook has the same code, with a heading for each section.
 To run the script:
 
 ```bash
-python "Enzyme Shells - Skeleton Code.py"
+python enzyme_shells.py
 ```
 
-It prints the verification results and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
+It prints the main results (shell geometry, permeabilities, dimensionless groups, conversions) and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
 
-### 4. Keep the two files in sync
+### 4. Run the tests
+
+The checks that the model is right are unit tests in [tests/](tests/), not part of the script. Each one compares the code with an analytical solution, a limiting case or a conservation law. Run them from the project folder:
+
+```bash
+pytest
+```
+
+They take a few seconds. Run them after every change to the model, and before you commit. A failing test means the change broke agreement with a result we know is true, so find out why before going on.
+
+| File | What it checks |
+|---|---|
+| `test_parameters.py` | Free and encapsulated cases have the same total catalytic capacity; `porosity()` rejects impossible pore geometries |
+| `test_free_enzyme.py` | Free-enzyme batch against the integrated Michaelis–Menten equation (Lambert W); mass balance; first- and zero-order limits |
+| `test_shell_transport.py` | Renkin hindrance; well-mixed shell at zero and infinite permeability; η = 1/(1 + Da) in the first-order limit; spherical η limits; Da = φ²/(3 Bi); encapsulated never faster than free |
+| `test_radial.py` | Finite-volume grid geometry; first-order profile against the analytical sinh solution; transient conservation and bounds; radial model against the well-mixed one |
+| `test_external_mass_transfer.py` | Sh = 2 for a stagnant sphere; slip velocity continuous at the Kolmogorov scale; film and shell resistances in series; the film never raises conversion |
+
+When you add a new piece of the model, add its check as a test in the same way.
+
+### 5. Keep the two files in sync
 
 The notebook and the script are *paired* with [jupytext](https://jupytext.readthedocs.io/). The `.py` file uses the "percent" format: every `# %%` line starts a code cell and every `# %% [markdown]` line starts a text cell.
 
@@ -58,7 +78,7 @@ The notebook and the script are *paired* with [jupytext](https://jupytext.readth
 - In any other editor, the files don't sync on their own. After editing one, run this to update the other:
 
   ```bash
-  jupytext --sync "Enzyme Shells - Skeleton Code.py"
+  jupytext --sync enzyme_shells.py
   ```
 
   Jupytext keeps whichever file changed most recently, so sync before you switch from editing one file to editing the other.
@@ -69,7 +89,7 @@ The notebook and the script are *paired* with [jupytext](https://jupytext.readth
 
 1. **Install it.** When you open the project folder, VS Code should offer to install the extensions it recommends (listed in [.vscode/extensions.json](.vscode/extensions.json)): Jupytext Sync, plus Microsoft's **Python** and **Jupyter** extensions. Accept the offer. If you don't see it, run **Extensions: Show Recommended Extensions** from the Command Palette, or open the Extensions view (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>), search for `jupytext-sync`, and install **Jupytext Sync**, then install **Python** and **Jupyter** the same way.
 2. **Choose the project's Python.** Run **Python: Select Interpreter** from the Command Palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) and pick the `enzyme-shell` conda environment (or `.venv`). The extension looks for jupytext in that interpreter first, and then in any `python` on your `PATH`. To check what it found, run **Jupytext: Locate Python and Jupytext**. If it finds the wrong one, set `jupytextSync.pythonExecutable` in your settings to the full path of the environment's `python`.
-3. **Open the notebook.** Open `Enzyme Shells - Skeleton Code.py`, then run **Jupytext: Open paired Notebook via Jupytext** from the Command Palette. This creates the `.ipynb` if it doesn't exist and opens it in the notebook editor. You don't need **Jupytext: Pair via Jupytext**: the `.py` is already paired, because its header says `formats: ipynb,py:percent`.
+3. **Open the notebook.** Open `enzyme_shells.py`, then run **Jupytext: Open paired Notebook via Jupytext** from the Command Palette. This creates the `.ipynb` if it doesn't exist and opens it in the notebook editor. You don't need **Jupytext: Pair via Jupytext**: the `.py` is already paired, because its header says `formats: ipynb,py:percent`.
 4. **Edit and save.** Saving either file (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) writes the change into the other. Save before you switch to the other file: VS Code won't reload a file that has unsaved edits.
 
 If the files stop syncing, **Jupytext: Show Logs** shows what the extension ran and any errors. You can always fall back to running `jupytext --sync` in a terminal.

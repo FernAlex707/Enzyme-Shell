@@ -7,13 +7,13 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.5
+#       jupytext_version: 1.19.1
 # ---
 
 # %% [markdown]
 # # Enzyme Shells: Model Code
 #
-# Paired with `Enzyme Shells - Skeleton Code.py` by jupytext. Edit either file; the other one syncs on save.
+# Paired with `enzyme_shells.py` by jupytext. Edit either file; the other one syncs on save.
 
 # %%
 # Overall reaction: Ethanol + NAD+ <--> Acetaldehyde + NADH + H+
@@ -40,8 +40,7 @@ if not IN_NOTEBOOK:
 import matplotlib.pyplot as plt
 
 from scipy.integrate import solve_ivp
-from scipy.optimize import brentq, least_squares
-from scipy.special import lambertw
+from scipy.optimize import least_squares
 from scipy.sparse import csr_matrix
 
 from functools import lru_cache
@@ -245,12 +244,8 @@ f_lumen = V_lumen_total / V_reactor         # Lumen-to-bulk volume ratio [-]
 C_E_free = n_enzyme_total / V_reactor       # Free-enzyme concentration [mol/m^3]
 Vmax_free = kcat * C_E_free                 # Free-enzyme maximum rate [mol/(m^3*s)]
 
-# Both systems must have the same total maximum catalytic capacity.
-assert np.isclose(
-    Vmax_shell * V_lumen_total,
-    Vmax_free * V_reactor,
-    rtol=1e-10,
-    atol=0)
+# Both systems have the same total maximum catalytic capacity
+# (tests/test_parameters.py checks this).
 
 
 # %% [markdown]
@@ -330,81 +325,10 @@ def product_yield(C_S_initial, C_P_initial, C_P_current):
 # %% [markdown]
 # ## Section 4: Free-Enzyme Model Verification
 
-# %%
-# Integrated Michaelis-Menten equation, solved exactly with the Lambert W function:
-#   C_S(t) = Km * W( (C_S0/Km) * exp((C_S0 - Vmax*t)/Km) )
-# Accepts a single time or an array of times.
-def analytical_mm(t, C_S0, Vmax, Km):
-
-    t_array = np.asarray(t, dtype=float)
-
-    if C_S0 / Km < 600:
-        argument = (C_S0 / Km) * np.exp((C_S0 - Vmax * t_array) / Km)
-        C_S = Km * np.real(lambertw(argument))
-
-    else:
-        # exp() would overflow for C_S0 >> Km, so fall back to root finding.
-        C_S = np.vectorize(analytical_mm_brentq)(t_array, C_S0, Vmax, Km)
-
-    return C_S if C_S.ndim else float(C_S)
-
-
-# Root-finding version of the integrated Michaelis-Menten equation (fallback).
-def analytical_mm_brentq(t, C_S0, Vmax, Km):
-
-    if t == 0 or Vmax == 0:
-        return C_S0
-
-    def residual(z):
-        return -C_S0 * np.expm1(z) - Km*z - Vmax*t
-
-    z_lower = -(Vmax*t/Km) - 1
-    z_upper = 0
-
-    z = brentq(residual, z_lower, z_upper, xtol=1e-14)
-
-    C_S = C_S0 * np.exp(z)
-
-    return C_S
-
-# The absolute and relative errors between the numerical and analytical solutions.
-def calculate_errors(numerical, analytical):
-
-    absolute_error = np.abs(numerical - analytical)
-
-    relative_error = absolute_error / np.maximum(
-        np.abs(analytical), 1e-15)
-
-    return absolute_error, relative_error
-
-# The substrate-product mole balance.
-def mass_balance_error(C_S, C_P, C_S0, C_P0):
-
-    initial_total = C_S0 + C_P0
-    current_total = C_S + C_P
-
-    return np.abs(current_total - initial_total)
-
-# The first-order and zero-order limiting cases of Michaelis-Menten kinetics.
-def verify_kinetic_limits(Vmax, Km):
-
-    C_low = Km * 1e-6
-
-    rate_low = mm_rate(C_low, Vmax, Km)
-    rate_first_order = (Vmax/Km) * C_low
-
-    C_high = Km * 1e6
-
-    rate_high = mm_rate(C_high, Vmax, Km)
-    rate_zero_order = Vmax
-
-    assert np.isclose(
-        rate_low, rate_first_order, rtol=1e-5, atol=0)
-
-    assert np.isclose(
-        rate_high, rate_zero_order, rtol=1e-5, atol=0)
-
-    print("Michaelis-Menten limiting cases: PASSED")
+# %% [markdown]
+# The checks of the free-enzyme model against the integrated Michaelis-Menten
+# equation, and every other verification check of the model, are unit tests in
+# `tests/`. Run them with `pytest` from the project folder.
 
 
 # %% [markdown]
@@ -724,73 +648,6 @@ def permeability_sweep(C_out):
     return P_values, C_in_values, eta_values, Da_values
 
 
-# Verify the physical limiting cases of the shell model.
-def verify_shell_model():
-
-    # Zero permeability must prevent steady-state substrate consumption.
-    state_zero = shell_state(
-        C_S0, 0, A_shell, V_inner, Vmax_shell, Km)
-
-    assert np.isclose(state_zero["eta"], 0)
-
-    # Infinite permeability must eliminate shell transport resistance.
-    state_high = shell_state(
-        C_S0, np.inf, A_shell, V_inner, Vmax_shell, Km)
-
-    assert np.isclose(state_high["eta"], 1)
-
-    # Molecules larger than the pore must be excluded.
-    assert np.isclose(renkin(r_pore, r_pore), 0)
-    assert np.isclose(renkin(2*r_pore, r_pore), 0)
-    assert np.isclose(renkin(0, r_pore), 1)
-
-    # Verify that substrate transport equals reaction consumption.
-    state = shell_state(
-        C_S0, P_shell, A_shell, V_inner, Vmax_shell, Km)
-
-    assert np.isclose(
-        state["reaction_total"],
-        state["transport_total"],
-        rtol=1e-8,
-        atol=0)
-
-    # Verify the first-order shell effectiveness factor.
-    C_low = Km * 1e-6
-
-    state_low = shell_state(
-        C_low, P_shell, A_shell, V_inner, Vmax_shell, Km)
-
-    Da = damkohler_number(
-        Vmax_shell, Km, V_inner, P_shell, A_shell)
-
-    assert np.isclose(
-        state_low["eta"],
-        first_order_shell_effectiveness(Da),
-        rtol=1e-5,
-        atol=0)
-
-    # Verify the limiting cases of internal diffusion.
-    assert np.isclose(spherical_effectiveness(0), 1)
-
-    assert np.isclose(
-        spherical_effectiveness(1000),
-        3/1000,
-        rtol=0.002,
-        atol=0)
-
-    # Verify the relationship between the dimensionless parameters.
-    groups = dimensionless(
-        P_shell, R_inner, D_lumen, Vmax_shell,
-        Km, V_inner, A_shell, A_inner)
-
-    assert np.isclose(
-        groups["Da"],
-        groups["phi"]**2 / (3*groups["Bi"]),
-        rtol=1e-10,
-        atol=0)
-
-    print("Shell model verification: PASSED")
-
 def run_part1():
 
     # Solve the free-enzyme reference reactor.
@@ -803,30 +660,6 @@ def run_part1():
 
     X_free = conversion(C_S0, C_S_free)
     Y_free = product_yield(C_S0, C_P0, C_P_free)
-
-    # Compare the numerical solution against the integrated Michaelis-Menten equation.
-    C_S_analytical = analytical_mm(time, C_S0, Vmax_free, Km)
-
-    absolute_error, relative_error = calculate_errors(
-        C_S_free, C_S_analytical
-    )
-
-    balance_error = mass_balance_error(
-        C_S_free, C_P_free, C_S0, C_P0
-    )
-
-    assert np.allclose(
-        C_S_free, C_S_analytical, rtol=1e-6, atol=1e-8
-    )
-
-    assert np.max(balance_error) < 1e-8
-    assert np.min(free_solution.y) >= -atol
-
-    print("Free-enzyme analytical verification: PASSED")
-    print("Free-enzyme mass balance: PASSED")
-
-    verify_kinetic_limits(Vmax_free, Km)
-    verify_shell_model()
 
     # Evaluate the shell using independent and geometry-derived permeabilities.
     state_test = shell_state(
@@ -849,17 +682,6 @@ def run_part1():
         C_S0, C_P0, C_P_encapsulated
     )
 
-    # Verify that encapsulation does not increase the intrinsic catalytic capacity.
-    assert np.all(C_S_encapsulated >= C_S_free - 1e-7)
-
-    assert np.max(
-        mass_balance_error(
-            C_S_encapsulated, C_P_encapsulated, C_S0, C_P0
-        )
-    ) < 1e-8
-
-    assert np.min(encapsulated_solution.y) >= -atol
-
     # Calculate dimensionless parameters.
     groups = dimensionless(
         P_shell, R_inner, D_lumen, Vmax_shell,
@@ -871,11 +693,8 @@ def run_part1():
     Bi = groups["Bi"]
     eta_internal = groups["eta_internal"]
 
-    # Perform the permeability sweep and verify that effectiveness increases with permeability.
+    # Sweep the shell permeability.
     P_values, C_in_values, eta_values, Da_values = permeability_sweep(C_S0)
-
-    assert np.all(np.diff(eta_values) >= -1e-12)
-    assert np.all((eta_values >= 0) & (eta_values <= 1 + 1e-12))
 
     # Print shell geometry and enzyme properties.
     print("\nSHELL GEOMETRY")
@@ -923,11 +742,6 @@ def run_part1():
     print(f"Encapsulated conversion: {X_encapsulated[-1]*100:.4f}%")
     print(f"Encapsulated yield: {Y_encapsulated[-1]*100:.4f}%")
 
-    print("\nNUMERICAL VERIFICATION")
-    print(f"Maximum absolute error: {np.max(absolute_error):.6e}")
-    print(f"Maximum relative error: {np.max(relative_error):.6e}")
-    print(f"Maximum mass balance error: {np.max(balance_error):.6e}")
-
     # Figure 1: Free-enzyme substrate and product concentrations versus time.
     plt.figure(figsize=(8, 5))
     plt.plot(time/60, C_S_free, label="Substrate")
@@ -939,27 +753,7 @@ def run_part1():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 2: Analytical and numerical substrate concentration comparison.
-    plt.figure(figsize=(8, 5))
-    plt.plot(time/60, C_S_free, label="Numerical")
-    plt.plot(time/60, C_S_analytical, "--", label="Analytical")
-    plt.xlabel("Time (min)")
-    plt.ylabel("Substrate Concentration (mM)")
-    plt.title("Analytical and Numerical Verification")
-    plt.legend()
-    plt.grid(alpha=0.3)
-    plt.tight_layout()
-
-    # Figure 3: Absolute numerical error versus time.
-    plt.figure(figsize=(8, 5))
-    plt.plot(time/60, absolute_error)
-    plt.xlabel("Time (min)")
-    plt.ylabel("Absolute Error (mM)")
-    plt.title("Numerical Solution Error")
-    plt.grid(alpha=0.3)
-    plt.tight_layout()
-
-    # Figure 4: Renkin hindrance factor versus pore radius.
+    # Figure 2: Renkin hindrance factor versus pore radius.
     pore_values = np.linspace(0.1e-9, 5e-9, N_sweep)
     plt.figure(figsize=(8, 5))
     plt.plot(pore_values*1e9, renkin(r_S, pore_values), label="Substrate")
@@ -973,7 +767,7 @@ def run_part1():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 5: Shell permeability versus pore radius for different pore numbers.
+    # Figure 3: Shell permeability versus pore radius for different pore numbers.
     plt.figure(figsize=(8, 5))
     for pore_number in [20, 60, 100]:
 
@@ -995,7 +789,7 @@ def run_part1():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 6: Effectiveness factor versus shell permeability.
+    # Figure 4: Effectiveness factor versus shell permeability.
     plt.figure(figsize=(8, 5))
     plt.semilogx(P_values, eta_values, label="Michaelis-Menten")
     plt.axvline(P_critical, linestyle="--", label="Da = 1")
@@ -1008,7 +802,7 @@ def run_part1():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 7: Effectiveness factor versus Damkohler number.
+    # Figure 5: Effectiveness factor versus Damkohler number.
     order = np.argsort(Da_values)
 
     plt.figure(figsize=(8, 5))
@@ -1029,7 +823,7 @@ def run_part1():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 8: Internal substrate concentration versus shell permeability.
+    # Figure 6: Internal substrate concentration versus shell permeability.
     plt.figure(figsize=(8, 5))
     plt.semilogx(P_values, C_in_values, label="Internal substrate")
     plt.axhline(C_S0, linestyle="--", label="Bulk substrate")
@@ -1040,7 +834,7 @@ def run_part1():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 9: Internal effectiveness factor versus Thiele modulus.
+    # Figure 7: Internal effectiveness factor versus Thiele modulus.
     phi_values = np.logspace(-5, 3, N_sweep)
 
     eta_phi = np.array([
@@ -1058,7 +852,7 @@ def run_part1():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 10: Free-enzyme versus encapsulated enzyme conversion.
+    # Figure 8: Free-enzyme versus encapsulated enzyme conversion.
     plt.figure(figsize=(8, 5))
     plt.plot(time/60, X_free*100, label="Free enzyme")
     plt.plot(time/60, X_encapsulated*100, "--", label="Encapsulated enzyme")
@@ -1191,92 +985,7 @@ def initial_profile(grid, C_init=C_S_in0):
     return np.full(grid["n"], C_init)
 
 
-# Steady-state radial profile for first-order kinetics (verification only).
-def steady_first_order_profile(grid, D, k1, G_out, C_bulk):
-
-    n = grid["n"]
-    G = face_conductances(grid, D)
-    G[-1] = G_out
-
-    # Tridiagonal system in banded storage: row 0 = upper, 1 = main, 2 = lower diagonal.
-    banded = np.zeros((3, n))
-    banded[0, 1:] = G[1:n]
-    banded[1] = -(G[:-1] + G[1:]) - k1 * grid["V_cell"]
-    banded[2, :-1] = G[1:n]
-
-    b = np.zeros(n)
-    b[-1] = -G_out * C_bulk
-
-    return solve_banded((1, 1), banded, b)
-
-
 grid = build_radial_grid()
-
-
-def run_section8():
-
-    # Geometry checks.
-    assert np.isclose(grid["V_cell"].sum(), V_inner, rtol=1e-12, atol=0)
-    assert np.isclose(grid["A_face"][-1], A_inner, rtol=1e-12, atol=0)
-    assert grid["A_face"][0] == 0.0
-    assert np.all(np.diff(grid["r_cell"]) > 0)
-
-    # Uniform concentration without reaction must remain unchanged (zero net flux).
-    G_face = face_conductances(grid, D_lumen)
-    G_out = boundary_conductance(grid, D_lumen, P_shell)
-
-    dC_dt, F_out, _ = lumen_derivatives(
-        np.full(grid["n"], C_S0), C_S0, grid, G_face, G_out, 0.0, Km)
-
-    assert np.max(np.abs(dC_dt)) < 1e-12
-    assert abs(F_out) < 1e-30
-
-    # Compare the finite-volume solution with the analytical spherical solution
-    # for first-order kinetics and a fixed surface concentration:
-    #   C(r) = C_s * R*sinh(phi*r/R) / (r*sinh(phi)),  eta = 3/phi^2*(phi/tanh(phi) - 1)
-    phi_check = 5.0
-    k1 = D_lumen * (phi_check / R_inner)**2
-    G_dirichlet = boundary_conductance(grid, D_lumen, np.inf)
-
-    C_numerical = steady_first_order_profile(
-        grid, D_lumen, k1, G_dirichlet, C_S0)
-
-    r = grid["r_cell"]
-    C_analytical = C_S0 * R_inner * np.sinh(phi_check * r / R_inner) / (
-        r * np.sinh(phi_check))
-
-    profile_error = np.max(np.abs(C_numerical - C_analytical) / C_analytical)
-
-    eta_numerical = np.sum(C_numerical * grid["V_cell"]) / (C_S0 * V_inner)
-    eta_analytical = spherical_effectiveness(phi_check)
-
-    assert profile_error < 5e-3
-    assert np.isclose(eta_numerical, eta_analytical, rtol=5e-3, atol=0)
-
-    print("Radial grid verification: PASSED")
-    print(f"Cells: {grid['n']}, cell width: {(grid['r_face'][1])*1e9:.4f} nm")
-    print(f"Sum of cell volumes / V_inner: {grid['V_cell'].sum()/V_inner:.12f}")
-    print(f"Max profile error vs analytical (phi = 5): {profile_error:.3e}")
-    print(f"Effectiveness (FV vs analytical, phi = 5): "
-          f"{eta_numerical:.6f} vs {eta_analytical:.6f}")
-
-    # Figure 11: Finite-volume profile versus analytical solution.
-    plt.figure(figsize=(8, 5))
-    plt.plot(r*1e9, C_numerical/C_S0, label="Finite volume")
-    plt.plot(r*1e9, C_analytical/C_S0, "--", label="Analytical")
-    plt.xlabel("Radius (nm)")
-    plt.ylabel("C / C_surface")
-    plt.title("Finite-Volume Verification (First-Order, Thiele Modulus = 5)")
-    plt.legend()
-    plt.grid(alpha=0.3)
-    plt.tight_layout()
-    save_figures()
-
-    return {
-        "grid": grid,
-        "profile_error": profile_error,
-        "eta_numerical": eta_numerical,
-        "eta_analytical": eta_analytical}
 
 
 # %% [markdown]
@@ -1482,35 +1191,9 @@ def run_section9():
     mixed_solution = solve_encapsulated_batch(P_shell)
     X_mixed = conversion(C_S0, mixed_solution.y[0])
 
-    X_radial_on_eval = np.interp(t_eval, time, result["X"])
-
-    # Verification.
-    assert np.max(result["conservation_error"]) < 1e-6
-    assert np.min(C_cells) >= -1e-7
-    assert np.all(C_cells <= C_S0 + 1e-7)
-    assert np.all(C_bulk <= C_S0 + 1e-9)
-    assert np.all(np.diff(result["C_P"]) >= -1e-9)
-    assert np.all(X_radial_on_eval <= X_free + 1e-7)
-
     eta_final = result["eta"][-1]
     eta_mixed_final = shell_state(
         C_bulk[-1], P_shell, A_shell, V_inner, Vmax_shell, Km)["eta"]
-
-    assert np.isclose(eta_final, eta_mixed_final, rtol=1e-3, atol=0)
-    assert np.isclose(
-        result["X"][-1], X_mixed[-1], rtol=5e-3, atol=0)
-
-    # Steady-state comparison with the well-mixed model at two permeabilities.
-    eta_radial_test, eta_mixed_test, diff_test = compare_steady_models(
-        C_S0, P_shell)
-    eta_radial_geo, eta_mixed_geo, diff_geo = compare_steady_models(
-        C_S0, P_shell_S)
-
-    assert diff_test < 1e-3
-    assert diff_geo < 1e-3
-
-    print("Radial reaction-diffusion model verification: PASSED")
-    print("Conservation across bulk and lumen: PASSED")
 
     print("\nTRANSIENT RADIAL MODEL")
     print(f"Test permeability: {P_shell:.6e} m/s")
@@ -1519,15 +1202,8 @@ def run_section9():
     print(f"Final conversion (free enzyme): {X_free[-1]*100:.4f}%")
     print(f"Final yield (radial): {result['Y'][-1]*100:.4f}%")
     print(f"Final effectiveness (radial): {eta_final:.6f}")
-    print(f"Maximum conservation error: {np.max(result['conservation_error']):.3e}")
 
-    print("\nSTEADY-STATE COMPARISON WITH SECTION 6")
-    print(f"Test permeability     - radial: {eta_radial_test:.6f}, "
-          f"well-mixed: {eta_mixed_test:.6f}, relative difference: {diff_test:.3e}")
-    print(f"Geometry permeability - radial: {eta_radial_geo:.6f}, "
-          f"well-mixed: {eta_mixed_geo:.6f}, relative difference: {diff_geo:.3e}")
-
-    # Figure 12: Radial concentration profiles at different times.
+    # Figure 9: Radial concentration profiles at different times.
     plt.figure(figsize=(8, 5))
     for t_p in profile_times:
         k = np.searchsorted(time, t_p)
@@ -1539,7 +1215,7 @@ def run_section9():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 13: Conversion versus time for the three models.
+    # Figure 10: Conversion versus time for the three models.
     plt.figure(figsize=(8, 5))
     plt.plot(t_eval/60, X_free*100, label="Free enzyme")
     plt.plot(t_eval/60, X_mixed*100, "--", label="Well-mixed shell (Section 6)")
@@ -1551,7 +1227,7 @@ def run_section9():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 14: Transient effectiveness factor.
+    # Figure 11: Transient effectiveness factor.
     plt.figure(figsize=(8, 5))
     plt.semilogx(time[1:], result["eta"][1:], label="Radial (transient)")
     plt.axhline(eta_mixed_final, linestyle="--", label="Well-mixed steady (Section 6)")
@@ -1560,15 +1236,6 @@ def run_section9():
     plt.title("Transient Effectiveness Factor")
     plt.ylim(0, 1.05)
     plt.legend()
-    plt.grid(alpha=0.3)
-    plt.tight_layout()
-
-    # Figure 15: Conservation error versus time.
-    plt.figure(figsize=(8, 5))
-    plt.semilogy(time/60, np.maximum(result["conservation_error"], 1e-20))
-    plt.xlabel("Time (min)")
-    plt.ylabel("Relative Conservation Error")
-    plt.title("Substrate + Product Conservation (Bulk + Lumen)")
     plt.grid(alpha=0.3)
     plt.tight_layout()
     save_figures()
@@ -1678,47 +1345,7 @@ def film_resistance_fraction(permeability, kL):
     return R_film / (R_film + R_wall)
 
 
-# Verify the limiting cases of the external mass-transfer model.
-def verify_external_model():
-
-    # Stagnant sphere: Sh = 2 and kL = 2*D/d.
-    stagnant = mass_transfer(0.0, D_S)
-
-    assert np.isclose(stagnant["Sh"], 2.0, rtol=0, atol=1e-14)
-    assert np.isclose(stagnant["kL"], 2 * D_S / d_particle, rtol=1e-14, atol=0)
-
-    # The two slip-velocity expressions agree at the Kolmogorov scale.
-    eps_check = energy_dissipation(N_RPM)
-    eta_K = kolmogorov_scale(eps_check)
-
-    u_viscous = eta_K * np.sqrt(eps_check / nu)
-    u_inertial = (eps_check * eta_K)**(1/3)
-
-    assert np.isclose(u_viscous, u_inertial, rtol=1e-10, atol=0)
-
-    # Sherwood number never decreases with mixing rate.
-    Sh_values = [mass_transfer(n, D_S)["Sh"] for n in [10, 100, 1000]]
-    assert np.all(np.diff(Sh_values) >= 0)
-
-    # No film (kL = inf) must reproduce the Section 9 boundary.
-    assert np.isclose(
-        boundary_conductance(grid, D_lumen, P_shell, np.inf),
-        boundary_conductance(grid, D_lumen, P_shell),
-        rtol=1e-14, atol=0)
-
-    # Series resistances: 1/P_eff = 1/P_shell + 1/kL.
-    kL_check = 1.0e-4
-    P_eff = combined_permeability(P_shell, kL_check)
-
-    assert np.isclose(
-        1/P_eff, 1/P_shell + 1/kL_check, rtol=1e-12, atol=0)
-
-    print("External mass-transfer verification: PASSED")
-
-
 def run_section10():
-
-    verify_external_model()
 
     mt = mass_transfer(N_RPM, D_S)
 
@@ -1728,15 +1355,12 @@ def run_section10():
         ("Test permeability", P_shell),
         ("Geometry-derived permeability", P_shell_S)]
 
-    # Steady-state check: radial model with film vs Section 6 with combined permeability.
+    # Steady-state effectiveness with and without the external film.
     comparison = {}
     for label, permeability in P_cases:
-        eta_rad, eta_mix, diff = compare_steady_models(C_S0, permeability, mt["kL"])
+        eta_film = steady_lumen_profile(C_S0, permeability, mt["kL"])[1]
         eta_no_film = steady_lumen_profile(C_S0, permeability)[1]
-        comparison[label] = (eta_rad, eta_mix, diff, eta_no_film)
-        assert diff < 1e-3
-
-    print("Film + shell resistance combination: PASSED")
+        comparison[label] = (eta_film, eta_no_film)
 
     print("\nEXTERNAL MASS TRANSFER (baseline mixing)")
     print(f"Particle diameter: {d_particle*1e9:.1f} nm")
@@ -1751,10 +1375,10 @@ def run_section10():
 
     print("\nSTEADY-STATE EFFECTIVENESS WITH EXTERNAL FILM")
     for label, permeability in P_cases:
-        eta_rad, eta_mix, diff, eta_no_film = comparison[label]
+        eta_film, eta_no_film = comparison[label]
         print(f"{label} ({permeability:.4e} m/s): "
               f"film resistance {film_resistance_fraction(permeability, mt['kL'])*100:.4f}%, "
-              f"eta with film {eta_rad:.6f}, without film {eta_no_film:.6f}")
+              f"eta with film {eta_film:.6f}, without film {eta_no_film:.6f}")
 
     # Effect of mixing rate on effectiveness.
     rpm_values = np.logspace(
@@ -1781,11 +1405,6 @@ def run_section10():
             solve_lumen_batch(permeability),
             solve_lumen_batch(permeability, kL=mt["kL"]))
 
-    for label, permeability in P_cases:
-        no_film, with_film = batch[label]
-        assert np.max(with_film["conservation_error"]) < 1e-6
-        assert with_film["X"][-1] <= no_film["X"][-1] + 1e-9
-
     free_solution = free_reference()
     X_free = conversion(C_S0, free_solution.y[0])
 
@@ -1796,7 +1415,7 @@ def run_section10():
         print(f"{label}: without film {no_film['X'][-1]*100:.4f}%, "
               f"with film {with_film['X'][-1]*100:.4f}%")
 
-    # Figure 16: Sherwood number excess over the stagnant limit versus mixing rate.
+    # Figure 12: Sherwood number excess over the stagnant limit versus mixing rate.
     plt.figure(figsize=(8, 5))
     plt.loglog(rpm_values, Sh_values - 2.0)
     plt.axvline(N_RPM, linestyle=":", label="Baseline mixing rate")
@@ -1807,7 +1426,7 @@ def run_section10():
     plt.grid(alpha=0.3, which="both")
     plt.tight_layout()
 
-    # Figure 17: Film resistance fraction versus mixing rate.
+    # Figure 13: Film resistance fraction versus mixing rate.
     plt.figure(figsize=(8, 5))
     for label, _ in P_cases:
         plt.loglog(rpm_values, film_sweep[label]*100, label=label)
@@ -1819,12 +1438,12 @@ def run_section10():
     plt.grid(alpha=0.3, which="both")
     plt.tight_layout()
 
-    # Figure 18: Effectiveness factor versus mixing rate.
+    # Figure 14: Effectiveness factor versus mixing rate.
     plt.figure(figsize=(8, 5))
     for label, permeability in P_cases:
         plt.semilogx(rpm_values, eta_sweep[label], label=label)
         plt.axhline(
-            comparison[label][3], linestyle="--", alpha=0.6,
+            comparison[label][1], linestyle="--", alpha=0.6,
             label=f"{label}, no film")
     plt.axvline(N_RPM, linestyle=":", label="Baseline mixing rate")
     plt.xlabel("Impeller Speed (rpm)")
@@ -1835,7 +1454,7 @@ def run_section10():
     plt.grid(alpha=0.3)
     plt.tight_layout()
 
-    # Figure 19: Conversion versus time with and without the external film.
+    # Figure 15: Conversion versus time with and without the external film.
     plt.figure(figsize=(8, 5))
     plt.plot(t_eval/60, X_free*100, label="Free enzyme")
     for label, _ in P_cases:
@@ -1865,7 +1484,6 @@ def run_section10():
 def run_part2():
 
     return {
-        "section8": run_section8(),
         "section9": run_section9(),
         "section10": run_section10()}
 
@@ -1950,6 +1568,7 @@ def run_part2():
 # ## Section 16: Numerical Verification
 
 # %%
+# These checks go in tests/ as unit tests, alongside the existing ones.
 # Perform radial mesh convergence using 50, 100 and 200 control volumes.
 # Perform solver tolerance convergence.
 # Verify nonnegative species concentrations.
