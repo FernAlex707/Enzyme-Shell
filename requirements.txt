@@ -1,0 +1,14 @@
+# Python packages for the enzyme-shell model (Python 3.10 or newer).
+# Works with either installer:
+#   pip install -r requirements.txt
+#   conda install -c conda-forge --file requirements.txt
+
+# The model itself
+numpy>=1.22
+scipy>=1.8
+matplotlib>=3.5
+
+# Running the notebook and keeping it paired with the .py script
+jupytext>=1.16
+jupyterlab
+ipykernel

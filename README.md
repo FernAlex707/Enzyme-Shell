@@ -2,6 +2,68 @@
 
 *One-page project plan. The full step-by-step roadmap and weekly timeline are in [docs/ROADMAP.md](docs/ROADMAP.md).*
 
+## Getting started
+
+### 1. Get the code
+
+```bash
+git clone git@github.com:FernAlex707/Enzyme-Shell.git
+cd Enzyme-Shell
+```
+
+### 2. Install the requirements
+
+You need Python 3.10 or newer. The packages are listed in [requirements.txt](requirements.txt). Install them with conda or with pip.
+
+With conda (make a separate environment for this project):
+
+```bash
+conda create -n enzyme-shell -c conda-forge python=3.12
+conda activate enzyme-shell
+conda install -c conda-forge --file requirements.txt
+```
+
+With pip (in a virtual environment):
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 3. Run the model
+
+The model is in `Enzyme Shells - Skeleton Code.py`. You can run it as a plain Python script or as a Jupyter notebook. Only the `.py` file is kept in git. To make the notebook, `Enzyme Shells - Skeleton Code.ipynb`, from it, run:
+
+```bash
+jupytext --sync "Enzyme Shells - Skeleton Code.py"
+```
+
+The notebook has the same code, with a heading for each section.
+
+To run the script:
+
+```bash
+python "Enzyme Shells - Skeleton Code.py"
+```
+
+It prints the verification results and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
+
+### 4. Keep the two files in sync
+
+The notebook and the script are *paired* with [jupytext](https://jupytext.readthedocs.io/). The `.py` file uses the "percent" format: every `# %%` line starts a code cell and every `# %% [markdown]` line starts a text cell.
+
+- In **JupyterLab** (with jupytext installed), saving the notebook updates the `.py` file as well, and opening the notebook picks up any changes made to the `.py` file.
+- In **VS Code** or any other editor, the files don't sync on their own. After editing one, run this to update the other:
+
+  ```bash
+  jupytext --sync "Enzyme Shells - Skeleton Code.py"
+  ```
+
+  Jupytext keeps whichever file changed most recently, so sync before you switch from editing one file to editing the other.
+
+Only the `.py` file goes into git (`.gitignore` excludes `*.ipynb`), so **sync before you commit**. If you don't, changes you made in the notebook stay out of the commit. The `.py` is plain code, so its diffs are easy to read; a notebook stores its outputs and images as JSON. If the notebook goes missing or gets into a mess, delete it and run the same `jupytext --sync` command to rebuild it from the script.
+
 ## The system and the question
 
 We model alcohol dehydrogenase (ADH) encapsulated in a porous protein shell used as a reusable catalyst in a repeated-batch reactor. Our reference case is AdhD from *Pyrococcus furiosus* packaged inside the bacteriophage P22 capsid, because it is the best-characterized ADH-in-a-shell system. We want to find out how pore size and pore number set the shell's diffusional resistance and effectiveness factor, how activity decays over repeated cycles through enzyme deactivation, leaching and pore blockage, and which pore design gives the best conversion over a run.
