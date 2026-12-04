@@ -1,6 +1,6 @@
 # Computational Model of Protein-Shell Immobilized ADH
 
-*One-page project plan. The full step-by-step roadmap and weekly timeline are in [docs/ROADMAP.md](docs/ROADMAP.md).*
+*One-page project plan. The full step-by-step roadmap and weekly timeline are in [ROADMAP.md](ROADMAP.md).*
 
 ## Getting started
 
