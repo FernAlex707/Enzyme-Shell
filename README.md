@@ -33,10 +33,10 @@ pip install -r requirements.txt
 
 ### 3. Run the model
 
-The model is in `Enzyme Shells - Skeleton Code.py`. You can run it as a plain Python script or as a Jupyter notebook. Only the `.py` file is kept in git. To make the notebook, `Enzyme Shells - Skeleton Code.ipynb`, from it, run:
+The model is in `enzyme_shells.py`. You can run it as a plain Python script or as a Jupyter notebook. Only the `.py` file is kept in git. To make the notebook, `enzyme_shells.ipynb`, from it, run:
 
 ```bash
-jupytext --sync "Enzyme Shells - Skeleton Code.py"
+jupytext --sync enzyme_shells.py
 ```
 
 The notebook has the same code, with a heading for each section.
@@ -44,7 +44,7 @@ The notebook has the same code, with a heading for each section.
 To run the script:
 
 ```bash
-python "Enzyme Shells - Skeleton Code.py"
+python enzyme_shells.py
 ```
 
 It prints the verification results and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
@@ -58,7 +58,7 @@ The notebook and the script are *paired* with [jupytext](https://jupytext.readth
 - In any other editor, the files don't sync on their own. After editing one, run this to update the other:
 
   ```bash
-  jupytext --sync "Enzyme Shells - Skeleton Code.py"
+  jupytext --sync enzyme_shells.py
   ```
 
   Jupytext keeps whichever file changed most recently, so sync before you switch from editing one file to editing the other.
@@ -69,7 +69,7 @@ The notebook and the script are *paired* with [jupytext](https://jupytext.readth
 
 1. **Install it.** When you open the project folder, VS Code should offer to install the extensions it recommends (listed in [.vscode/extensions.json](.vscode/extensions.json)): Jupytext Sync, plus Microsoft's **Python** and **Jupyter** extensions. Accept the offer. If you don't see it, run **Extensions: Show Recommended Extensions** from the Command Palette, or open the Extensions view (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>), search for `jupytext-sync`, and install **Jupytext Sync**, then install **Python** and **Jupyter** the same way.
 2. **Choose the project's Python.** Run **Python: Select Interpreter** from the Command Palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) and pick the `enzyme-shell` conda environment (or `.venv`). The extension looks for jupytext in that interpreter first, and then in any `python` on your `PATH`. To check what it found, run **Jupytext: Locate Python and Jupytext**. If it finds the wrong one, set `jupytextSync.pythonExecutable` in your settings to the full path of the environment's `python`.
-3. **Open the notebook.** Open `Enzyme Shells - Skeleton Code.py`, then run **Jupytext: Open paired Notebook via Jupytext** from the Command Palette. This creates the `.ipynb` if it doesn't exist and opens it in the notebook editor. You don't need **Jupytext: Pair via Jupytext**: the `.py` is already paired, because its header says `formats: ipynb,py:percent`.
+3. **Open the notebook.** Open `enzyme_shells.py`, then run **Jupytext: Open paired Notebook via Jupytext** from the Command Palette. This creates the `.ipynb` if it doesn't exist and opens it in the notebook editor. You don't need **Jupytext: Pair via Jupytext**: the `.py` is already paired, because its header says `formats: ipynb,py:percent`.
 4. **Edit and save.** Saving either file (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) writes the change into the other. Save before you switch to the other file: VS Code won't reload a file that has unsaved edits.
 
 If the files stop syncing, **Jupytext: Show Logs** shows what the extension ran and any errors. You can always fall back to running `jupytext --sync` in a terminal.

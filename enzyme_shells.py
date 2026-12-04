@@ -7,13 +7,13 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.5
+#       jupytext_version: 1.19.1
 # ---
 
 # %% [markdown]
 # # Enzyme Shells: Model Code
 #
-# Paired with `Enzyme Shells - Skeleton Code.py` by jupytext. Edit either file; the other one syncs on save.
+# Paired with `enzyme_shells.py` by jupytext. Edit either file; the other one syncs on save.
 
 # %%
 # Overall reaction: Ethanol + NAD+ <--> Acetaldehyde + NADH + H+

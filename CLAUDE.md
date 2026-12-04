@@ -6,8 +6,8 @@ Read [README.md](README.md) first: it has the plan, the input/physics/output tab
 
 ## Files
 
-- `Enzyme Shells - Skeleton Code.py`: **the whole model, in one ~2,000-line script.** It's the only code in git.
-- `Enzyme Shells - Skeleton Code.ipynb`: the same code as a notebook, paired with the script by jupytext. It is git-ignored (`*.ipynb` in `.gitignore`).
+- `enzyme_shells.py`: **the whole model, in one ~2,000-line script.** It's the only code in git.
+- `enzyme_shells.ipynb`: the same code as a notebook, paired with the script by jupytext. It is git-ignored (`*.ipynb` in `.gitignore`).
 - `figures/`: PNGs the script writes. Git-ignored; run the script to regenerate them.
 - `requirements.txt`: numpy, scipy, matplotlib, plus jupytext ≥ 1.17.3, jupyterlab and ipykernel.
 - `.vscode/extensions.json`: recommends the Python, Jupyter and Jupytext Sync extensions.
@@ -15,7 +15,7 @@ Read [README.md](README.md) first: it has the plan, the input/physics/output tab
 ## Running it
 
 ```bash
-python "Enzyme Shells - Skeleton Code.py"
+python enzyme_shells.py
 ```
 
 Parts 1 and 2 together take about 15 s. As a script it uses the `Agg` backend, prints results and `PASSED` lines, and saves every figure to `figures/` next to the script. In a notebook the figures show inline and are saved too (`IN_NOTEBOOK` switches this behaviour). The README suggests a conda env called `enzyme-shell`.
@@ -53,7 +53,7 @@ The to-do comments in Sections 11–20 are the team's plan for each section. Bui
 Edit the `.py` file. Then rebuild the notebook from it:
 
 ```bash
-jupytext --sync "Enzyme Shells - Skeleton Code.py"
+jupytext --sync enzyme_shells.py
 ```
 
 Jupytext keeps whichever file changed most recently. If someone has edited the `.ipynb` in VS Code or JupyterLab, sync **before** editing the `.py`, or their edits are lost. Leave the jupytext YAML header at the top of the `.py` alone. Only the `.py` is committed, so anything that exists only in the notebook isn't in git.
