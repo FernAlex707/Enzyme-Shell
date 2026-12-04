@@ -2,6 +2,80 @@
 
 *One-page project plan. The full step-by-step roadmap and weekly timeline are in [docs/ROADMAP.md](docs/ROADMAP.md).*
 
+## Getting started
+
+### 1. Get the code
+
+```bash
+git clone git@github.com:FernAlex707/Enzyme-Shell.git
+cd Enzyme-Shell
+```
+
+### 2. Install the requirements
+
+You need Python 3.10 or newer. The packages are listed in [requirements.txt](requirements.txt). Install them with conda or with pip.
+
+With conda (make a separate environment for this project):
+
+```bash
+conda create -n enzyme-shell -c conda-forge python=3.12
+conda activate enzyme-shell
+conda install -c conda-forge --file requirements.txt
+```
+
+With pip (in a virtual environment):
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 3. Run the model
+
+The model is in `Enzyme Shells - Skeleton Code.py`. You can run it as a plain Python script or as a Jupyter notebook. Only the `.py` file is kept in git. To make the notebook, `Enzyme Shells - Skeleton Code.ipynb`, from it, run:
+
+```bash
+jupytext --sync "Enzyme Shells - Skeleton Code.py"
+```
+
+The notebook has the same code, with a heading for each section.
+
+To run the script:
+
+```bash
+python "Enzyme Shells - Skeleton Code.py"
+```
+
+It prints the verification results and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
+
+### 4. Keep the two files in sync
+
+The notebook and the script are *paired* with [jupytext](https://jupytext.readthedocs.io/). The `.py` file uses the "percent" format: every `# %%` line starts a code cell and every `# %% [markdown]` line starts a text cell.
+
+- In **JupyterLab** (with jupytext installed), saving the notebook updates the `.py` file as well, and opening the notebook picks up any changes made to the `.py` file.
+- In **VS Code**, install the **Jupytext Sync** extension (see below) and the files sync each time you save.
+- In any other editor, the files don't sync on their own. After editing one, run this to update the other:
+
+  ```bash
+  jupytext --sync "Enzyme Shells - Skeleton Code.py"
+  ```
+
+  Jupytext keeps whichever file changed most recently, so sync before you switch from editing one file to editing the other.
+
+#### Using the Jupytext Sync extension in VS Code
+
+[Jupytext Sync](https://marketplace.visualstudio.com/items?itemName=caenrigen.jupytext-sync) (extension ID `caenrigen.jupytext-sync`, source at [jupytext/vscode-jupytext](https://github.com/jupytext/vscode-jupytext)) is a front end for the `jupytext` command. It doesn't include jupytext itself, so complete step 2 first.
+
+1. **Install it.** When you open the project folder, VS Code should offer to install the extensions it recommends (listed in [.vscode/extensions.json](.vscode/extensions.json)): Jupytext Sync, plus Microsoft's **Python** and **Jupyter** extensions. Accept the offer. If you don't see it, run **Extensions: Show Recommended Extensions** from the Command Palette, or open the Extensions view (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>), search for `jupytext-sync`, and install **Jupytext Sync**, then install **Python** and **Jupyter** the same way.
+2. **Choose the project's Python.** Run **Python: Select Interpreter** from the Command Palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) and pick the `enzyme-shell` conda environment (or `.venv`). The extension looks for jupytext in that interpreter first, and then in any `python` on your `PATH`. To check what it found, run **Jupytext: Locate Python and Jupytext**. If it finds the wrong one, set `jupytextSync.pythonExecutable` in your settings to the full path of the environment's `python`.
+3. **Open the notebook.** Open `Enzyme Shells - Skeleton Code.py`, then run **Jupytext: Open paired Notebook via Jupytext** from the Command Palette. This creates the `.ipynb` if it doesn't exist and opens it in the notebook editor. You don't need **Jupytext: Pair via Jupytext**: the `.py` is already paired, because its header says `formats: ipynb,py:percent`.
+4. **Edit and save.** Saving either file (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) writes the change into the other. Save before you switch to the other file: VS Code won't reload a file that has unsaved edits.
+
+If the files stop syncing, **Jupytext: Show Logs** shows what the extension ran and any errors. You can always fall back to running `jupytext --sync` in a terminal.
+
+Only the `.py` file goes into git (`.gitignore` excludes `*.ipynb`), so **sync before you commit**. If you don't, changes you made in the notebook stay out of the commit. The `.py` is plain code, so its diffs are easy to read; a notebook stores its outputs and images as JSON. If the notebook goes missing or gets into a mess, delete it and run the same `jupytext --sync` command to rebuild it from the script.
+
 ## The system and the question
 
 We model alcohol dehydrogenase (ADH) encapsulated in a porous protein shell used as a reusable catalyst in a repeated-batch reactor. Our reference case is AdhD from *Pyrococcus furiosus* packaged inside the bacteriophage P22 capsid, because it is the best-characterized ADH-in-a-shell system. We want to find out how pore size and pore number set the shell's diffusional resistance and effectiveness factor, how activity decays over repeated cycles through enzyme deactivation, leaching and pore blockage, and which pore design gives the best conversion over a run.

@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Jupytext-paired notebook: only the .py is tracked. Rebuild the notebook with
+#   jupytext --sync "Enzyme Shells - Skeleton Code.py"
+*.ipynb

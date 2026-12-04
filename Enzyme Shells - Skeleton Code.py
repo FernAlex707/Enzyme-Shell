@@ -1,3 +1,21 @@
+# ---
+# jupyter:
+#   jupytext:
+#     cell_metadata_filter: -all
+#     formats: ipynb,py:percent
+#     text_representation:
+#       extension: .py
+#       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.5
+# ---
+
+# %% [markdown]
+# # Enzyme Shells: Model Code
+#
+# Paired with `Enzyme Shells - Skeleton Code.py` by jupytext. Edit either file; the other one syncs on save.
+
+# %%
 # Overall reaction: Ethanol + NAD+ <--> Acetaldehyde + NADH + H+
 # S = Substrate (ethanol)
 # P = Product (acetaldehyde)
@@ -9,7 +27,16 @@ import re
 
 import numpy as np
 import matplotlib
-matplotlib.use("Agg")     # Save figures to files without opening windows
+
+# True when running inside Jupyter (or IPython), False when run as a script.
+try:
+    get_ipython()
+    IN_NOTEBOOK = True
+except NameError:
+    IN_NOTEBOOK = False
+
+if not IN_NOTEBOOK:
+    matplotlib.use("Agg")     # Save figures to files without opening windows
 import matplotlib.pyplot as plt
 
 from scipy.integrate import solve_ivp
@@ -20,11 +47,16 @@ from scipy.sparse import csr_matrix
 from functools import lru_cache
 
 # Figures are saved as PNG files in a "figures" folder next to this script.
-FIGURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
+# A notebook has no __file__, but Jupyter starts in the notebook's own folder.
+if IN_NOTEBOOK:
+    FIGURE_DIR = os.path.join(os.getcwd(), "figures")
+else:
+    FIGURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
 figure_count = 0
 
 
-# Save every open figure, named by number and title, then close them.
+# Save every open figure, named by number and title, then close them
+# (in a notebook, show them first).
 def save_figures():
 
     global figure_count
@@ -40,12 +72,17 @@ def save_figures():
 
         fig.savefig(os.path.join(FIGURE_DIR, f"fig{figure_count:02d}_{name}.png"), dpi=200)
 
-    plt.close("all")
+    if IN_NOTEBOOK:
+        plt.show()            # Display inline; this also closes the figures
+    else:
+        plt.close("all")
     print(f"Figures saved to: {FIGURE_DIR}")
 
-# SECTION 1: INITIAL CONDITIONS AND MODEL PARAMETERS
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 1: Initial Conditions and Model Parameters
+
+# %%
 R_gas = 8.314             # Universal gas constant [J/(mol*K)]
 N_A = 6.02214076e23       # Avogadro's constant [molecules/mol]
 T = 298.15                # Operating temperature [K], assumed
@@ -151,9 +188,11 @@ assert V_reactor > 0 and C_S0 > 0
 assert D_S > 0
 assert P_shell_max > P_shell_min > 0
 
-# SECTION 2: DERIVED PARAMETERS
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 2: Derived Parameters
+
+# %%
 # The surface areas and volumes of the protein shell.
 
 A_shell = 4 * np.pi * R_shell**2       # External surface area [m^2]
@@ -213,9 +252,11 @@ assert np.isclose(
     rtol=1e-10,
     atol=0)
 
-# SECTION 3: FREE-ENZYME MICHAELIS-MENTEN MODEL
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 3: Free-Enzyme Michaelis-Menten Model
+
+# %%
 # Michaelis-Menten equation: v = Vmax*C/(Km+C)
 def mm_rate(C, Vmax, Km):
 
@@ -285,9 +326,11 @@ def product_yield(C_S_initial, C_P_initial, C_P_current):
 
     return Y
 
-# SECTION 4: FREE-ENZYME MODEL VERIFICATION
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 4: Free-Enzyme Model Verification
+
+# %%
 # Integrated Michaelis-Menten equation, solved exactly with the Lambert W function:
 #   C_S(t) = Km * W( (C_S0/Km) * exp((C_S0 - Vmax*t)/Km) )
 # Accepts a single time or an array of times.
@@ -363,9 +406,11 @@ def verify_kinetic_limits(Vmax, Km):
 
     print("Michaelis-Menten limiting cases: PASSED")
 
-# SECTION 5: PORE GEOMETRY AND HINDERED DIFFUSION
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 5: Pore Geometry and Hindered Diffusion
+
+# %%
 # Renkin equation accounts for steric exclusion and hydrodynamic interactions within narrow pores.
 def renkin(solute_radius, pore_radius):
 
@@ -436,9 +481,11 @@ P_shell_P = D_eff_P / L_shell
 P_shell_NAD = D_eff_NAD / L_shell
 P_shell_NADH = D_eff_NADH / L_shell
 
-# SECTION 6: WELL-MIXED SHELL INTERIOR MODEL
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 6: Well-Mixed Shell Interior Model
+
+# %%
 # Steady-state mole balance: P_shell*A_shell*(C_out-C_in) = V_inner*Vmax*C_in/(Km+C_in)
 def shell_balance(C_in, C_out, permeability, area, volume, Vmax, Km):
 
@@ -563,9 +610,11 @@ def solve_encapsulated_batch(permeability):
 
     return solution
 
-# SECTION 7: DIMENSIONLESS ANALYSIS
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 7: Dimensionless Analysis
+
+# %%
 # The Thiele modulus compares the reaction rate to the internal diffusion rate.
 def thiele_modulus(radius, Vmax, Km, diffusivity):
 
@@ -1031,10 +1080,17 @@ def run_part1():
         "effectiveness_values": eta_values,
         "damkohler_values": Da_values}
 
-# PART 2
-# --------------------------------------------------------------
 
-# SECTION 8: RADIAL FINITE-VOLUME DISCRETIZATION
+# %% [markdown]
+# # Part 2
+
+# %%
+
+
+# %% [markdown]
+# ## Section 8: Radial Finite-Volume Discretization
+
+# %%
 # Governing equation inside the lumen (spherical symmetry):
 #   dC/dt = (1/r^2) d/dr( D r^2 dC/dr ) - Vmax*C/(Km + C)
 # Flux sign convention: positive flux points in the +r direction (towards the bulk).
@@ -1222,7 +1278,11 @@ def run_section8():
         "eta_numerical": eta_numerical,
         "eta_analytical": eta_analytical}
 
-# SECTION 9: TRANSIENT REACTION-DIFFUSION MODEL
+
+# %% [markdown]
+# ## Section 9: Transient Reaction-Diffusion Model
+
+# %%
 # State vector: y = [C_1 ... C_N (lumen cells), C_S_bulk, C_P_bulk]
 # Product formed in the lumen is released to the bulk immediately (as in Part 1).
 # Substrate balance: bulk + lumen. Product balance: bulk only.
@@ -1515,7 +1575,11 @@ def run_section9():
 
     return result
 
-# SECTION 10: EXTERNAL MASS TRANSFER
+
+# %% [markdown]
+# ## Section 10: External Mass Transfer
+
+# %%
 # Stirred-tank geometry (assumed standard configuration: liquid height = tank diameter,
 # impeller diameter = tank diameter / 3, turbulent flat-blade turbine).
 
@@ -1805,9 +1869,11 @@ def run_part2():
         "section9": run_section9(),
         "section10": run_section10()}
 
-# SECTION 11: COFACTOR AND PRODUCT INHIBITION
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 11: Cofactor and Product Inhibition
+
+# %%
 # Introduce NAD+ as a second substrate and NADH as a reaction product.
 # Establish the complete reaction stoichiometry.
 # Select a literature-supported two-substrate kinetic expression.
@@ -1817,9 +1883,11 @@ def run_part2():
 # Solve the multi-species reaction-diffusion equations.
 # Verify substrate-product and NAD+-NADH conservation.
 
-# SECTION 12: TEMPERATURE EFFECTS
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 12: Temperature Effects
+
+# %%
 # Verify the reference temperature of the kinetic parameters.
 # Introduce Arrhenius temperature dependence for kcat.
 # Introduce temperature-dependent enzyme deactivation.
@@ -1829,11 +1897,17 @@ def run_part2():
 # Investigate the trade-off between catalytic activity and enzyme stability.
 # Verify that the reference temperature reproduces the baseline model.
 
-# PART 3
-# --------------------------------------------------------------
-# SECTION 13: ENZYME LEACHING
-# --------------------------------------------------------------
 
+# %% [markdown]
+# # Part 3
+
+# %%
+
+
+# %% [markdown]
+# ## Section 13: Enzyme Leaching
+
+# %%
 # Compare the enzyme hydrodynamic radius against the pore radius.
 # Establish a size-dependent enzyme leaching model.
 # Account for possible enzyme attachment to scaffold proteins.
@@ -1841,9 +1915,11 @@ def run_part2():
 # Update the retained and active enzyme inventories separately.
 # Recalculate internal enzyme concentration and Vmax.
 
-# SECTION 14: PORE BLOCKAGE
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 14: Pore Blockage
+
+# %%
 # Establish a physically justified pore blockage mechanism.
 # Define the foulant concentration or exposure variable.
 # Calculate the remaining fraction of open pores.
@@ -1852,9 +1928,11 @@ def run_part2():
 # Prevent negative porosity and permeability.
 # Investigate the effect of pore blockage on catalytic activity.
 
-# SECTION 15: REPEATED-BATCH REACTOR
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 15: Repeated-Batch Reactor
+
+# %%
 # Establish arrays for storing the results of each batch cycle.
 # Create a loop over the total number of cycles.
 # Introduce fresh bulk substrate and cofactor at the beginning of each cycle.
@@ -1867,9 +1945,11 @@ def run_part2():
 # Calculate cumulative product formation.
 # Generate activity and conversion versus cycle number.
 
-# SECTION 16: NUMERICAL VERIFICATION
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 16: Numerical Verification
+
+# %%
 # Perform radial mesh convergence using 50, 100 and 200 control volumes.
 # Perform solver tolerance convergence.
 # Verify nonnegative species concentrations.
@@ -1877,9 +1957,11 @@ def run_part2():
 # Verify zero-deactivation, zero-leaching and zero-blockage limiting cases.
 # Compare the results against the Part 1 and Part 2 reference models.
 
-# SECTION 17: PARAMETER ESTIMATION AND VALIDATION
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 17: Parameter Estimation and Validation
+
+# %%
 # Collect experimental data and kinetic parameters from literature.
 # Establish parameter uncertainty ranges.
 # Define experimental and predicted responses.
@@ -1891,9 +1973,11 @@ def run_part2():
 # Validate the model using independent experimental data.
 # Treat parameters without sufficient experimental data as uncertain scenario variables.
 
-# SECTION 18: SENSITIVITY ANALYSIS
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 18: Sensitivity Analysis
+
+# %%
 # Establish lower and upper bounds for uncertain parameters.
 # Investigate sensitivity to pore radius, pore number and shell radius.
 # Investigate sensitivity to enzyme loading and molecular diffusivity.
@@ -1905,9 +1989,11 @@ def run_part2():
 # Rank parameters according to their influence on model outputs.
 # Avoid independently varying parameters that are mathematically dependent unless justified.
 
-# SECTION 19: PORE DESIGN OPTIMIZATION
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 19: Pore Design Optimization
+
+# %%
 # Establish a range of candidate pore radii and pore numbers.
 # Construct a two-dimensional parameter grid.
 # Reject geometries that violate pore-area or structural constraints.
@@ -1916,9 +2002,11 @@ def run_part2():
 # Identify the optimal feasible pore design.
 # Generate a heatmap of cumulative product formation versus pore radius and pore number.
 
-# SECTION 20: FINAL FIGURES AND RESULTS
-# --------------------------------------------------------------
 
+# %% [markdown]
+# ## Section 20: Final Figures and Results
+
+# %%
 # Compile free-enzyme and encapsulated enzyme kinetic results.
 # Compile analytical and numerical verification results.
 # Generate radial concentration profiles.
@@ -1931,6 +2019,11 @@ def run_part2():
 # Export numerical results and figures.
 # Document model assumptions, parameter sources and limitations.
 
+
+# %% [markdown]
+# ## Run
+
+# %%
 if __name__ == "__main__":
 
     results_part1 = run_part1()

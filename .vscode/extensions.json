@@ -1,0 +1,9 @@
+{
+    // VS Code offers to install these when the folder is opened.
+    // See "Using the Jupytext Sync extension in VS Code" in README.md.
+    "recommendations": [
+        "ms-python.python",
+        "ms-toolsai.jupyter",
+        "caenrigen.jupytext-sync"
+    ]
+}
