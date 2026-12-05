@@ -1492,28 +1492,130 @@ def run_part2():
 # ## Section 11: Cofactor and Product Inhibition
 
 # %%
-# Introduce NAD+ as a second substrate and NADH as a reaction product.
-# Establish the complete reaction stoichiometry.
-# Select a literature-supported two-substrate kinetic expression.
-# Incorporate product inhibition and reaction reversibility where supported by data.
-# Reuse the species-specific permeabilities calculated in Section 5.
-# Establish coupled radial and bulk species balances.
-# Solve the multi-species reaction-diffusion equations.
-# Verify substrate-product and NAD+-NADH conservation.
+# Overall reaction:
+# Ethanol + NAD+ <--> Acetaldehyde + NADH + H+
+
+# Species order:
+# 0 = Substrate (ethanol)
+# 1 = Product (acetaldehyde)
+# 2 = NAD+
+# 3 = NADH
+
+species = ["Substrate", "Product", "NAD+", "NADH"]
+N_species = len(species)
+
+# Reaction stoichiometric coefficients.
+stoichiometry = np.array([-1.0, 1.0, -1.0, 1.0])
+
+# Additional kinetic parameters.
+# Provisional values for sensitivity analysis and subsequent validation.
+
+Km_NAD = 0.50             # NAD+ Michaelis constant [mol/m^3]
+Km_P = 5.0                # Product Michaelis constant [mol/m^3]
+Km_NADH = 0.10            # NADH Michaelis constant [mol/m^3]
+
+Ki_P = 10.0               # Product inhibition constant [mol/m^3]
+Ki_NADH = 1.0             # NADH inhibition constant [mol/m^3]
+
+# Apparent equilibrium constant at fixed pH.
+# Proton concentration is incorporated into this parameter.
+Keq_app = 1.0             # Provisional equilibrium constant [-]
+
+# Species-specific molecular diffusivities.
+D_species = np.array([
+    D_S, D_P, D_NAD, D_NADH])
+
+# Species-specific molecular radii.
+r_species = np.array([
+    r_S, r_P, r_NAD, r_NADH])
+
+# Species-specific shell permeabilities.
+P_species = np.array([
+    P_shell_S,
+    P_shell_P,
+    P_shell_NAD,
+    P_shell_NADH])
+
+# Initial bulk concentrations.
+C_bulk_initial = np.array([
+    C_S0, C_P0, C_NAD0, C_NADH0])
+
+# Initial internal concentrations.
+C_lumen_initial = np.array([
+    C_S_in0, C_P_in0,
+    C_NAD_in0, C_NADH_in0])
+
+assert Km_NAD > 0
+assert Km_P > 0
+assert Km_NADH > 0
+assert Ki_P > 0
+assert Ki_NADH > 0
+assert Keq_app > 0
 
 
-# %% [markdown]
-# ## Section 12: Temperature Effects
+# Calculate the reverse maximum reaction rate using
+# the apparent equilibrium constraint.
 
-# %%
-# Verify the reference temperature of the kinetic parameters.
-# Introduce Arrhenius temperature dependence for kcat.
-# Introduce temperature-dependent enzyme deactivation.
-# Establish the active-enzyme balance: dE/dt = -kd(T)*E.
-# Update Vmax as active enzyme concentration changes.
-# Incorporate temperature-dependent molecular diffusivities.
-# Investigate the trade-off between catalytic activity and enzyme stability.
-# Verify that the reference temperature reproduces the baseline model.
+def reverse_vmax(
+    Vmax, Km_S, Km_NAD, Km_P, Km_NADH, Keq):
+
+    return (
+        Vmax * Km_P * Km_NADH
+        / (Keq * Km_S * Km_NAD)
+    )
+
+
+# Simplified reversible two-substrate kinetic expression.
+# Product inhibition is incorporated into the denominator.
+# All kinetic parameters require experimental validation.
+
+def reversible_rate(
+    C_S, C_P, C_NAD, C_NADH,
+    Vmax, Km_S=Km, Km_NAD=Km_NAD,
+    Km_P=Km_P, Km_NADH=Km_NADH,
+    Ki_P=Ki_P, Ki_NADH=Ki_NADH,
+    Keq=Keq_app,
+    reversible=True, inhibition=True):
+
+    C_S = np.maximum(C_S, 0.0)
+    C_P = np.maximum(C_P, 0.0)
+    C_NAD = np.maximum(C_NAD, 0.0)
+    C_NADH = np.maximum(C_NADH, 0.0)
+
+    s = C_S / Km_S
+    p = C_P / Km_P
+    n = C_NAD / Km_NAD
+    h = C_NADH / Km_NADH
+
+    forward = Vmax * s * n
+
+    if reversible:
+
+        Vmax_reverse = reverse_vmax(
+            Vmax, Km_S, Km_NAD,
+            Km_P, Km_NADH, Keq)
+
+        reverse = Vmax_reverse * p * h
+
+    else:
+
+        reverse = 0.0
+
+    denominator = (1 + s) * (1 + n)
+
+    if reversible:
+
+        denominator += p + h + p*h
+
+    if inhibition:
+
+        denominator *= (
+            1 + C_P/Ki_P + C_NADH/Ki_NADH
+        )
+
+    rate = (forward - reverse) / denominator
+
+    return rate
 
 
 # %% [markdown]
