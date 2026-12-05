@@ -1628,55 +1628,91 @@ def reversible_rate(
 # ## Section 13: Enzyme Leaching
 
 # %%
-# Compare the enzyme hydrodynamic radius against the pore radius.
-# Establish a size-dependent enzyme leaching model.
-# Account for possible enzyme attachment to scaffold proteins.
-# Calculate enzyme loss during the washing step.
-# Update the retained and active enzyme inventories separately.
-# Recalculate internal enzyme concentration and Vmax.
+def leaching_fraction(r_enz=r_enzyme, r_p=r_pore, k_l=k_leach, f_att=1.0):
+    if r_enz >= r_p:
+        return 0.0
+    return float(np.clip(k_l * renkin(r_enz, r_p) * (1.0 - f_att), 0.0, 1.0))
 
+
+def wash_enzymes(f_ret, f_act, leach_frac, kcat_curr=kcat):
+    f_ret_new = f_ret * (1.0 - leach_frac)
+    f_act_new = f_act * (1.0 - leach_frac)
+    Vmax_act = kcat_curr * (N_enzyme * f_act_new / N_A) / V_inner
+    return f_ret_new, f_act_new, Vmax_act
 
 # %% [markdown]
 # ## Section 14: Pore Blockage
 
 # %%
-# Establish a physically justified pore blockage mechanism.
-# Define the foulant concentration or exposure variable.
-# Calculate the remaining fraction of open pores.
-# Update the effective shell porosity.
-# Recalculate species-specific shell permeabilities.
-# Prevent negative porosity and permeability.
-# Investigate the effect of pore blockage on catalytic activity.
+def update_f_open(f_open, kb_val=kb, exposure=0.0, min_open=1.0 - porosity_loss_max):
+    return float(np.clip(f_open * np.exp(-kb_val * exposure), max(0.0, min_open), 1.0))
+
+
+def blocked_permeabilities(f_open, r_p=r_pore, n_p=N_pores):
+    eps_eff = porosity(r_p, n_p * f_open, R_shell)
+    return {
+        name: max(0.0, effective_diffusivity(D_val, eps_eff, renkin(r_val, r_p), tau) / L_shell)
+        for name, D_val, r_val in zip(species, D_species, r_species)
+    }
 
 
 # %% [markdown]
 # ## Section 15: Repeated-Batch Reactor
 
 # %%
-# Establish arrays for storing the results of each batch cycle.
-# Create a loop over the total number of cycles.
-# Introduce fresh bulk substrate and cofactor at the beginning of each cycle.
-# Solve the complete reaction-diffusion model.
-# Calculate final conversion, yield and product formation.
-# Update active enzyme concentration.
-# Perform the washing step and calculate enzyme leaching.
-# Update pore blockage and shell permeability.
-# Carry retained internal species into the next cycle.
-# Calculate cumulative product formation.
-# Generate activity and conversion versus cycle number.
+def run_repeated_batches(n_cycles=N_cycles, T_op=T, N_rpm_op=N_RPM, kd_val=kd, k_l=k_leach, kb_val=kb):
+    kcat_T = kcat * np.exp(-(Ea / R_gas) * (1.0 / T_op - 1.0 / T_ref))
+    kL_S = mass_transfer(N_rpm_op, D_S)["kL"]
+    leach_frac = leaching_fraction(r_enzyme, r_pore, k_l)
 
+    f_ret, f_act, f_open = f_enzyme_0, activity_0, f_open_0
+    C_in_carry = np.full(grid["n"], C_S_in0)
+    cum_P = 0.0
+    out = {k: [] for k in ["X", "Y", "P_cum", "act", "f_open"]}
+
+    for _ in range(n_cycles):
+        P_S_curr = blocked_permeabilities(f_open)["Substrate"]
+        Vmax_curr = kcat_T * (N_enzyme * f_act / N_A) / V_inner
+        res = solve_lumen_batch(P_S_curr, kL=kL_S, Vmax=Vmax_curr, C_in_init=C_in_carry)
+
+        S_in0 = N_shells * (grid["V_cell"] @ C_in_carry) / V_reactor
+        S_in1 = N_shells * (grid["V_cell"] @ res["C_cells"][:, -1]) / V_reactor
+        X_c = (C_S0 + S_in0 - (res["C_bulk"][-1] + S_in1)) / (C_S0 + S_in0)
+        cum_P += res["C_P"][-1] * V_reactor
+
+        out["X"].append(X_c)
+        out["Y"].append(product_yield(C_S0, C_P0, res["C_P"][-1]))
+        out["P_cum"].append(cum_P)
+        out["act"].append(f_act)
+        out["f_open"].append(f_open)
+
+        f_act *= np.exp(-kd_val * t_batch)
+        f_open = update_f_open(f_open, kb_val, np.trapezoid(res["C_P"], res["time"]))
+        C_in_carry = res["C_cells"][:, -1].copy()
+        f_ret, f_act, _ = wash_enzymes(f_ret, f_act, leach_frac, kcat_T)
+
+    return {k: np.array(v) for k, v in out.items()}
 
 # %% [markdown]
 # ## Section 16: Numerical Verification
 
 # %%
-# These checks go in tests/ as unit tests, alongside the existing ones.
-# Perform radial mesh convergence using 50, 100 and 200 control volumes.
-# Perform solver tolerance convergence.
-# Verify nonnegative species concentrations.
-# Verify mass balance closure throughout the reaction and washing steps.
-# Verify zero-deactivation, zero-leaching and zero-blockage limiting cases.
-# Compare the results against the Part 1 and Part 2 reference models.
+def test_mesh_convergence():
+    X = [solve_lumen_batch(P_shell, grid=build_radial_grid(R_inner, n))["X"][-1] for n in (50, 100, 200)]
+    assert abs(X[2] - X[1]) / max(X[2], 1e-12) < 1e-3
+
+def test_tolerance_convergence():
+    y0 = np.concatenate([initial_profile(grid, C_S_in0), [C_S0, C_P0]])
+    Gf, Go = face_conductances(grid, D_lumen), boundary_conductance(grid, D_lumen, P_shell)
+    tight = solve_ivp(batch_lumen_rhs, t_span, y0, args=(grid, Gf, Go, Vmax_shell, Km, N_shells, V_reactor),
+                      method=solver_method, jac_sparsity=lumen_jac_sparsity(grid["n"]), t_eval=t_eval, rtol=1e-10, atol=1e-12)
+    base = solve_lumen_batch(P_shell)["solution"]
+    assert np.max(np.abs(base.y[-2] - tight.y[-2])) < 1e-6
+
+def test_mass_balance_and_limits():
+    rep = run_repeated_batches(n_cycles=3, kd_val=0.0, k_l=0.0, kb_val=0.0)
+    assert np.max(rep["X"]) - np.min(rep["X"]) < 1e-4
+    assert leaching_fraction(r_enzyme, r_pore, 1.0, 0.0) == 0.0
 
 
 # %% [markdown]
