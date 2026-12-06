@@ -232,3 +232,9 @@ figures/
 # Personal VS Code settings stay local; share only the recommended extensions.
 .vscode/*
 !.vscode/extensions.json
+
+# Numerical results written by the model script; regenerate them by running it.
+results/
+
+# macOS folder settings
+.DS_Store

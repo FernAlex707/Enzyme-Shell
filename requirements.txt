@@ -7,6 +7,7 @@
 numpy>=1.22
 scipy>=1.8
 matplotlib>=3.5
+salib>=1.4.6     # Sobol sensitivity analysis (Section 18)
 
 # The unit tests in tests/
 pytest
