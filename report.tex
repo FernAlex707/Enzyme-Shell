@@ -1,14 +1,3 @@
-%% =====================================================================
-%% Enzyme Shells -- report skeleton
-%% Free vs bacteriophage-P22-encapsulated AdhD in repeated-batch
-%% ethanol oxidation.
-%%
-%% Build:  latexmk -pdf report.tex      (or pdflatex, bibtex, pdflatex x2)
-%% Figures: ./figures/figNN_*.png  (written by enzyme_shells_updated.py)
-%%
-%% Grey italic boxes (\plan{...}) describe what each section will contain;
-%% delete them as the real text is written.
-%% =====================================================================
 \documentclass[11pt]{article}
 
 \usepackage[margin=1in]{geometry}
@@ -24,7 +13,6 @@
 \usepackage[version=4]{mhchem}
 \usepackage{xcolor}
 \usepackage[numbers,sort&compress]{natbib}
-\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=green!40!black,urlcolor=blue!50!black]{hyperref}
 \usepackage[capitalise,noabbrev]{cleveref}
 
 \graphicspath{{figures/}}
@@ -49,8 +37,8 @@
 
 \title{Does Encapsulation Pay? A Model-Based Comparison of Free and\\
 Bacteriophage P22-Encapsulated AdhD for Repeated-Batch Ethanol Oxidation}
-\author{\todo{Team members} \\ CHME 5137 \quad --- \quad Enzyme Shells Project}
-\date{\todo{date} \quad (skeleton draft)}
+\author{\ {Alex Fernandez, Kamal Kamal, and Dileep Reddy} \\ CHME 5137 \quad --- \quad Enzyme Shells Project}
+\date{\todo{date}}
 
 \begin{document}
 \maketitle
@@ -62,13 +50,6 @@ temperature), what was modelled (reversible two-substrate kinetics, thermal
 deactivation, shell transport, repeated batches with washing losses), the
 headline numbers, and the main conclusion about \emph{which} parameters decide
 whether encapsulation is worthwhile.}
-Draft headline results to be confirmed: at \SI{50}{\celsius} the encapsulated
-enzyme with literature-reported kinetics reaches a lower first-cycle conversion
-than free AdhD (0.049 vs 0.067; $\Xeq = 0.074$) but retains activity over ten
-cycles, giving a total turnover number of $1.4\times10^{4}$ versus
-$1.0\times10^{4}$ for the free enzyme. Global sensitivity analysis identifies
-the encapsulated/free turnover ratio, temperature and pH as the dominant
-contributors to the variance of the encapsulation advantage.
 \end{abstract}
 
 \tableofcontents
