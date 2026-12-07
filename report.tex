@@ -18,7 +18,6 @@
 \graphicspath{{figures/}}
 \captionsetup{font=small,labelfont=bf}
 
-% ---------- skeleton helpers ----------------------------------------
 \definecolor{plangray}{gray}{0.35}
 \newcommand{\plan}[1]{%
   \par\noindent\fcolorbox{gray!40}{gray!6}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{%
@@ -29,21 +28,20 @@
   \textbf{\large FIGURE PLACEHOLDER}\\[6pt]\small #2}}}
 \newcommand{\todo}[1]{\textcolor{red!70!black}{[TODO: #1]}}
 
-% ---------- notation -------------------------------------------------
 \newcommand{\kcat}{k_{\mathrm{cat}}}
 \newcommand{\Vmax}{V_{\max}}
 \newcommand{\Xeq}{X_{\mathrm{eq}}}
 \newcommand{\dXbar}{\overline{\Delta X}}
 
-\title{Does Encapsulation Pay? A Model-Based Comparison of Free and\\
-Bacteriophage P22-Encapsulated AdhD for Repeated-Batch Ethanol Oxidation}
+% ---------- Title -------------------------------------------------
+\title{Protein-Immobilized Enzymes in a Batch Reactor}
 \author{\ {Alex Fernandez, Kamal Kamal, and Dileep Reddy} \\ CHME 5137 \quad --- \quad Enzyme Shells Project}
-\date{\todo{date}}
+\date{\ {12/7/2026}}
 
 \begin{document}
 \maketitle
 
-% =====================================================================
+% ---------- Abstract -------------------------------------------------
 \begin{abstract}
 \plan{One paragraph (150--250 words): motivation (enzyme reuse at elevated
 temperature), what was modelled (reversible two-substrate kinetics, thermal
@@ -55,7 +53,7 @@ whether encapsulation is worthwhile.}
 \tableofcontents
 \clearpage
 
-% =====================================================================
+% ---------- Introduction -------------------------------------------------
 \section{Introduction}\label{sec:intro}
 \plan{Motivation for immobilising/compartmentalising enzymes: reuse, ease of
 separation and stabilisation \cite{sheldon2013immobilisation,bommarius2013stabilizing}.
@@ -80,21 +78,7 @@ batch runs for $t_b$, enzyme (free or in shells) is washed and reused with fresh
 substrate and cofactor; both systems have the same enzyme inventory and
 protocol.}
 
-\begin{figure}[htbp]
-  \centering
-  \placeholder{Process schematic: stirred batch reactor $\rightarrow$ wash/separation
-  $\rightarrow$ reuse, drawn side by side for free AdhD (partial loss per wash,
-  fraction $r_{\mathrm{free}}$ retained) and P22-encapsulated AdhD (shell retained,
-  $r_{\mathrm{enc}}\approx1$). Inset: overall reaction and the four differences
-  between the systems (kinetics, deactivation, retention, transport).}
-  \caption{Repeated-batch process concept compared in this work. Both systems
-  carry the same enzyme inventory and follow the same protocol; they differ only in
-  intrinsic kinetics, thermal deactivation, retention per wash and shell transport
-  resistance.}
-  \label{fig:concept}
-\end{figure}
-
-% =====================================================================
+% ---------- Background -------------------------------------------------
 \section{Background and Literature Basis}\label{sec:background}
 
 \subsection{AdhD kinetics and stability}\label{sec:bg-adhd}
@@ -121,7 +105,7 @@ permeability ranges inferred for bacterial microcompartments
 access \cite{sharma2020tuning,selivanovitch2021exclusion}; cofactor size
 \cite{pigliacelli2024nadh}.}
 
-% =====================================================================
+% ---------- Model Formation -------------------------------------------------
 \section{Model Formulation}\label{sec:model}
 
 \subsection{Assumptions}\label{sec:assumptions}
@@ -243,7 +227,8 @@ ethanol oxidation).}
     $k_{\mathrm{cat,BD}}$ (\SI{70}{\celsius}) & 60.8 & \si{s^{-1}} & D & $(k_{\mathrm{cat}}/K_m)\times K_m$, 2,3-butanediol \cite{machielsen2006adhd} \\
     $a_{\mathrm{rel}}$ & 0.01 & -- & A & ethanol vs 2,3-butanediol activity \\
     $E_a$ & 24.2 & \si{kJ\,mol^{-1}} & D & rates at 30 and \SI{100}{\celsius} \cite{machielsen2006adhd} \\
-    $K_S$ & 86.8 & mM & A & proxy; \todo{reconcile with reported ethanol $K_m$} \\
+    $K_S$ & 86.8 & mM & A & 
+    $K_m$ \\
     $K_N$, $K_H$ & 0.6, 0.097 & mM & L & \cite{machielsen2006adhd} \\
     $K_P$ & 5 & mM & A & acetaldehyde \\
     $K_{\mathrm{eq}}$ & $1\times10^{-11}$ & M & L & \cite{backlin1958equilibrium} \\
@@ -263,7 +248,7 @@ ethanol oxidation).}
   \end{tabularx}
 \end{table}
 
-% =====================================================================
+% ---------- Methods -------------------------------------------------
 \section{Numerical Methods and Verification}\label{sec:numerics}
 \plan{Describe the tabulated-inverse solver: map $x=x_{\mathrm{eq}}(1-e^{-\lambda})$,
 integrate $1/G$ by the trapezoidal rule on a 562-point $\lambda$ grid, then invert by
@@ -287,7 +272,7 @@ low-conversion cycle decay, and the Sobol estimators on the Ishigami function
   \label{fig:verification}
 \end{figure}
 
-% =====================================================================
+% ---------- Results -------------------------------------------------
 \section{Results}\label{sec:results}
 
 \subsection{Free-enzyme baseline}\label{sec:free}
@@ -515,7 +500,7 @@ behaviour (a consistency check, not an independent validation of the ethanol mod
   \label{fig:validation}
 \end{figure}
 
-% =====================================================================
+% ---------- Discussion -------------------------------------------------
 \section{Discussion}\label{sec:discussion}
 
 \subsection{When does encapsulation pay?}\label{sec:disc-when}
@@ -541,24 +526,17 @@ AdhD for ethanol at pH 8.8; measure thermal inactivation of both forms at 2--3
 temperatures to obtain $\Gamma$ and $E_d$; quantify free-enzyme recovery per wash for
 the chosen separation method.}
 
-% =====================================================================
+% ---------- Conclusions -------------------------------------------------
 \section{Conclusions}\label{sec:conclusions}
 \plan{Three to five sentences answering the objectives in \cref{sec:objectives},
 with the key numbers (TTN gain, break-even $\Gamma$, dominant Sobol parameters) and a
 one-line recommendation.}
 
-% =====================================================================
-\section*{Code and Data Availability}
-\addcontentsline{toc}{section}{Code and Data Availability}
-\plan{State that all results come from \texttt{enzyme\_shells\_updated.py} (Python,
-NumPy/SciPy \cite{virtanen2020scipy}); running it regenerates every figure in
-\texttt{figures/} and the CSV tables; \texttt{--test} runs the verification suite.}
-
-% =====================================================================
+% ---------- References -------------------------------------------------
 \bibliographystyle{unsrtnat}
 \bibliography{references}
 
-% =====================================================================
+% ---------- Appendix -------------------------------------------------
 \clearpage
 \appendix
 \section{Sensitivity-Analysis Parameter Ranges}\label{app:ranges}
