@@ -1,0 +1,650 @@
+%% =====================================================================
+%% Enzyme Shells -- report skeleton
+%% Free vs bacteriophage-P22-encapsulated AdhD in repeated-batch
+%% ethanol oxidation.
+%%
+%% Build:  latexmk -pdf report.tex      (or pdflatex, bibtex, pdflatex x2)
+%% Figures: ./figures/figNN_*.png  (written by enzyme_shells_updated.py)
+%%
+%% Grey italic boxes (\plan{...}) describe what each section will contain;
+%% delete them as the real text is written.
+%% =====================================================================
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\IfFileExists{lmodern.sty}{\usepackage[T1]{fontenc}\usepackage{lmodern}}{}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{siunitx}
+\usepackage[version=4]{mhchem}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=green!40!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf}
+
+% ---------- skeleton helpers ----------------------------------------
+\definecolor{plangray}{gray}{0.35}
+\newcommand{\plan}[1]{%
+  \par\noindent\fcolorbox{gray!40}{gray!6}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{%
+  \small\color{plangray}\textit{#1}}}\par\medskip}
+% \placeholder[height]{description}  -> framed box standing in for a figure
+\newcommand{\placeholder}[2][0.28\textheight]{%
+  \fbox{\parbox[c][#1][c]{0.92\linewidth}{\centering
+  \textbf{\large FIGURE PLACEHOLDER}\\[6pt]\small #2}}}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[TODO: #1]}}
+
+% ---------- notation -------------------------------------------------
+\newcommand{\kcat}{k_{\mathrm{cat}}}
+\newcommand{\Vmax}{V_{\max}}
+\newcommand{\Xeq}{X_{\mathrm{eq}}}
+\newcommand{\dXbar}{\overline{\Delta X}}
+
+\title{Does Encapsulation Pay? A Model-Based Comparison of Free and\\
+Bacteriophage P22-Encapsulated AdhD for Repeated-Batch Ethanol Oxidation}
+\author{\todo{Team members} \\ CHME 5137 \quad --- \quad Enzyme Shells Project}
+\date{\todo{date} \quad (skeleton draft)}
+
+\begin{document}
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+\plan{One paragraph (150--250 words): motivation (enzyme reuse at elevated
+temperature), what was modelled (reversible two-substrate kinetics, thermal
+deactivation, shell transport, repeated batches with washing losses), the
+headline numbers, and the main conclusion about \emph{which} parameters decide
+whether encapsulation is worthwhile.}
+Draft headline results to be confirmed: at \SI{50}{\celsius} the encapsulated
+enzyme with literature-reported kinetics reaches a lower first-cycle conversion
+than free AdhD (0.049 vs 0.067; $\Xeq = 0.074$) but retains activity over ten
+cycles, giving a total turnover number of $1.4\times10^{4}$ versus
+$1.0\times10^{4}$ for the free enzyme. Global sensitivity analysis identifies
+the encapsulated/free turnover ratio, temperature and pH as the dominant
+contributors to the variance of the encapsulation advantage.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+% =====================================================================
+\section{Introduction}\label{sec:intro}
+\plan{Motivation for immobilising/compartmentalising enzymes: reuse, ease of
+separation and stabilisation \cite{sheldon2013immobilisation,bommarius2013stabilizing}.
+Introduce protein cages as nanoreactors, specifically the P22 virus-like
+particle loaded with the thermostable alcohol dehydrogenase AdhD from
+\emph{Pyrococcus furiosus} \cite{patterson2012nanoreactors,machielsen2006adhd}.
+State the open question: encapsulation lowers intrinsic turnover
+\cite{patterson2012nanoreactors,sharma2020tuning}, so does improved retention and
+stability outweigh the activity penalty in a realistic reuse process?}
+
+\subsection{Objectives and scope}\label{sec:objectives}
+\plan{Numbered list of objectives: (i) build a free-enzyme batch model,
+(ii) design a P22-like shell that does not limit transport, (iii) compare
+first-cycle and multi-cycle performance, (iv) map break-even conditions,
+(v) rank uncertain parameters by global sensitivity analysis. State what is
+out of scope (cofactor regeneration, downstream separation cost, capsid
+morphology changes above \SI{75}{\celsius}).}
+
+\subsection{Process concept}\label{sec:concept}
+\plan{Describe the repeated-batch protocol shown in \cref{fig:concept}: each
+batch runs for $t_b$, enzyme (free or in shells) is washed and reused with fresh
+substrate and cofactor; both systems have the same enzyme inventory and
+protocol.}
+
+\begin{figure}[htbp]
+  \centering
+  \placeholder{Process schematic: stirred batch reactor $\rightarrow$ wash/separation
+  $\rightarrow$ reuse, drawn side by side for free AdhD (partial loss per wash,
+  fraction $r_{\mathrm{free}}$ retained) and P22-encapsulated AdhD (shell retained,
+  $r_{\mathrm{enc}}\approx1$). Inset: overall reaction and the four differences
+  between the systems (kinetics, deactivation, retention, transport).}
+  \caption{Repeated-batch process concept compared in this work. Both systems
+  carry the same enzyme inventory and follow the same protocol; they differ only in
+  intrinsic kinetics, thermal deactivation, retention per wash and shell transport
+  resistance.}
+  \label{fig:concept}
+\end{figure}
+
+% =====================================================================
+\section{Background and Literature Basis}\label{sec:background}
+
+\subsection{AdhD kinetics and stability}\label{sec:bg-adhd}
+\plan{Summarise native AdhD: monomeric \SI{32}{kDa} aldo-keto reductase,
+NAD(H)-preferring, pH optima 6.1 (reduction) and 8.8 (oxidation), half-life
+\SI{130}{min} at \SI{100}{\celsius} \cite{machielsen2006adhd}. Explain how ethanol
+constants were derived from 2,3-butanediol data because no ethanol $\kcat$ is
+published, and note the equilibrium constant of the ethanol/NAD$^+$ system
+\cite{backlin1958equilibrium}.}
+
+\subsection{Encapsulation in P22: loading, geometry and kinetics}\label{sec:bg-p22}
+\plan{P22 procapsid geometry (56--58\,nm diameter), loading of $\sim$204 AdhD per
+capsid, morphology-dependent pore sizes (procapsid, expanded, wiffleball)
+\cite{patterson2012nanoreactors,selivanovitch2021exclusion,chen2011p22,teschke2003penton}.
+Report the measured encapsulated/free ratios ($\kcat$: 0.097/0.77; $K_m$:
+1.23/6.23\,mM, acetoin reduction) and the crowding/confinement results of
+\cite{sharma2020tuning,sharma2017modular}. Contrast with other compartments
+(encapsulins \cite{sutter2008encapsulin}).}
+
+\subsection{Transport through protein shells}\label{sec:bg-transport}
+\plan{Hindered diffusion through pores \cite{renkin1954filtration,deen1987hindered};
+permeability ranges inferred for bacterial microcompartments
+\cite{jakobson2017pdu}; evidence that P22 pores do not limit small-molecule
+access \cite{sharma2020tuning,selivanovitch2021exclusion}; cofactor size
+\cite{pigliacelli2024nadh}.}
+
+% =====================================================================
+\section{Model Formulation}\label{sec:model}
+
+\subsection{Assumptions}\label{sec:assumptions}
+\plan{Paragraph listing the assumptions: well-mixed isothermal batch;
+reversible two-substrate rate law; first-order irreversible thermal
+deactivation; quasi-steady, well-mixed lumen (justified by Thiele modulus
+$\sim10^{-4}$); identical inventory and protocol for both systems; capsid
+morphology fixed (procapsid) up to \SI{75}{\celsius}.}
+
+\subsection{Reaction and reversible rate law}\label{sec:ratelaw}
+The modelled reaction is ethanol oxidation at pH 8.8,
+\begin{equation}
+  \ce{CH3CH2OH + NAD+ <=> CH3CHO + NADH + H+},
+  \label{eq:reaction}
+\end{equation}
+with ethanol ($S$), NAD$^+$ ($N$), acetaldehyde ($P$) and NADH ($H$). The net rate
+is described by a Haldane-consistent reversible two-substrate law
+\cite{haldane1930enzymes},
+\begin{equation}
+  v = \Vmax\,
+  \frac{\dfrac{S}{K_S}\dfrac{N}{K_N} - \dfrac{P\,H}{K'\,K_S K_N}}
+       {\left(1+\dfrac{S}{K_S}\right)\left(1+\dfrac{N}{K_N}\right)
+        + \dfrac{P}{K_P} + \dfrac{H}{K_H} + \dfrac{P\,H}{K_P K_H}},
+  \qquad
+  K' = \frac{K_{\mathrm{eq}}}{[\ce{H+}]} = K_{\mathrm{eq}}\,10^{\,\mathrm{pH}},
+  \label{eq:ratelaw}
+\end{equation}
+so that $v=0$ exactly when $PH/(SN)=K'$. With equal initial loading and the
+stoichiometry of \cref{eq:reaction}, the equilibrium extent $x_{\mathrm{eq}}$ is the
+root of
+\begin{equation}
+  K'\,(S_0 - x_{\mathrm{eq}})(N_0 - x_{\mathrm{eq}}) = x_{\mathrm{eq}}^2,
+  \qquad 0 < x_{\mathrm{eq}} < \min(S_0,N_0),
+  \label{eq:xeq}
+\end{equation}
+which gives $\Xeq = x_{\mathrm{eq}}/S_0 = 0.0736$ at pH 8.8 and
+$S_0=N_0=\SI{10}{mM}$.
+\plan{Add one sentence on why conversion is thermodynamically capped (and that
+cofactor regeneration or product removal, not modelled, would lift the cap).}
+
+\subsection{Temperature dependence and thermal deactivation}\label{sec:thermal}
+The turnover number and deactivation constant follow Arrhenius forms anchored to
+the literature data \cite{machielsen2006adhd,bailey1986biochemical}:
+\begin{align}
+  \kcat(T) &= a_{\mathrm{rel}}\,k_{\mathrm{cat,BD}}\,
+     \exp\!\left[-\frac{E_a}{R}\left(\frac{1}{T}-\frac{1}{T_{\mathrm{ref}}}\right)\right],
+     & \Vmax &= \frac{\kcat\,E_{\mathrm{tot}}}{V_R}, \label{eq:kcat}\\
+  k_d(T) &= \frac{\ln 2}{t_{1/2}}\,
+     \exp\!\left[-\frac{E_d}{R}\left(\frac{1}{T}-\frac{1}{T_{1/2}}\right)\right],
+     & k_{d,\mathrm{enc}} &= \frac{k_d}{\Gamma}, \label{eq:kd}
+\end{align}
+with $t_{1/2}=\SI{130}{min}$ at $T_{1/2}=\SI{100}{\celsius}$. The encapsulated enzyme
+uses $\rho_k\kcat$ and $\rho_K K_S$, where $\rho_k=\kcat^{\mathrm{enc}}/\kcat^{\mathrm{free}}$
+(\texttt{shell\_kcat\_ratio}) and $\rho_K$ (\texttt{shell\_km\_ratio}) are taken from
+\cite{patterson2012nanoreactors}, and $\Gamma$ is the (unmeasured) thermal stability
+enhancement factor.
+
+\subsection{Shell transport}\label{sec:transport}
+The wall permeability of species $i$ through $N_p$ cylindrical pores of radius $r_p$
+uses the Renkin hindrance factor $\Phi(\lambda)$ \cite{renkin1954filtration,deen1987hindered},
+in series with an external film coefficient $k_L$ from a Ranz--Marshall-type
+correlation \cite{ranz1952evaporation}:
+\begin{equation}
+  P_i = \left[\frac{\tau L}{D_i\,\varepsilon\,\Phi(\lambda_i)} + \frac{1}{k_L}\right]^{-1},
+  \quad
+  \varepsilon = \frac{N_p r_p^2}{4R^2},
+  \quad
+  \lambda_i = \frac{a_i}{r_p},
+  \quad
+  \mathrm{Sh} = 2 + 0.6\,\mathrm{Re}^{1/2}\mathrm{Sc}^{1/3}.
+  \label{eq:perm}
+\end{equation}
+Because the lumen Thiele modulus is $\sim10^{-4}$, the lumen is treated as well
+mixed and quasi-steady; the encapsulated rate per reactor volume, $q$, solves the
+fixed-point problem
+\begin{equation}
+  q = \Vmax\,F\!\left(S-\omega_S q,\; N-\omega_N q,\; P+\omega_P q,\; H+\omega_H q\right),
+  \qquad
+  \omega_i = \frac{V_R}{N_{\mathrm{sh}}\,P_i\,A},
+  \label{eq:fixedpoint}
+\end{equation}
+where $F=v/\Vmax$ from \cref{eq:ratelaw} and $A=4\pi R^2$.
+\plan{Define the worst-case Damk\"ohler numbers $\mathrm{Da}_S$, $\mathrm{Da}_N$ and the
+transport effectiveness $\eta$ used as design constraints in \cref{sec:design}.}
+
+\subsection{Repeated-batch operation}\label{sec:cycles}
+During batch $i$ the extent obeys
+\begin{equation}
+  \frac{dx}{dt} = a_i\,e^{-k_d t}\,G(x),
+  \qquad
+  a_i = r^{\,i-1}\exp\!\left[-k_d\,t_b\,(i-1)\right],
+  \label{eq:batch}
+\end{equation}
+where $G(x)$ is the fresh-enzyme rate ($v$ or $q$) at extent $x$ and $r$ is the
+fraction of enzyme retained per wash. Separating variables gives
+$\int_0^{x}dx'/G(x') = a_i\,(1-e^{-k_d t})/k_d$, which is tabulated once per parameter
+set (\cref{sec:numerics}). Performance metrics are the per-cycle conversion
+$X_i=x_i(t_b)/S_0$, the mean advantage
+$\dXbar = \tfrac{1}{n}\sum_{i=1}^{n}(X_{\mathrm{enc},i}-X_{\mathrm{free},i})$, the total
+turnover number $\mathrm{TTN}=V_R S_0\sum_i X_i/E_{\mathrm{tot}}$ and the operational
+half-life $n_{1/2}=\ln 2/(k_d t_b-\ln r)$ in cycles.
+
+\subsection{Parameter values}\label{sec:params}
+\plan{One paragraph explaining the three provenance classes in \cref{tab:params}:
+literature value, derived from literature, and assumed (scenario) value. Flag the
+substrate mismatch (encapsulation ratios measured for acetoin reduction, applied to
+ethanol oxidation).}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Baseline parameters. L = literature, D = derived from literature,
+  A = assumed. Full sensitivity ranges are in \cref{tab:ranges}.}
+  \label{tab:params}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l l l c X@{}}
+    \toprule
+    Symbol & Value & Units & Type & Source / note \\
+    \midrule
+    $k_{\mathrm{cat,BD}}$ (\SI{70}{\celsius}) & 60.8 & \si{s^{-1}} & D & $(k_{\mathrm{cat}}/K_m)\times K_m$, 2,3-butanediol \cite{machielsen2006adhd} \\
+    $a_{\mathrm{rel}}$ & 0.01 & -- & A & ethanol vs 2,3-butanediol activity \\
+    $E_a$ & 24.2 & \si{kJ\,mol^{-1}} & D & rates at 30 and \SI{100}{\celsius} \cite{machielsen2006adhd} \\
+    $K_S$ & 86.8 & mM & A & proxy; \todo{reconcile with reported ethanol $K_m$} \\
+    $K_N$, $K_H$ & 0.6, 0.097 & mM & L & \cite{machielsen2006adhd} \\
+    $K_P$ & 5 & mM & A & acetaldehyde \\
+    $K_{\mathrm{eq}}$ & $1\times10^{-11}$ & M & L & \cite{backlin1958equilibrium} \\
+    $\rho_k$, $\rho_K$ & 0.126, 0.197 & -- & L & PC-AdhD vs free, acetoin \cite{patterson2012nanoreactors} \\
+    $t_{1/2}$ (\SI{100}{\celsius}) & 130 & min & L & \cite{machielsen2006adhd} \\
+    $E_d$ & 100 & \si{kJ\,mol^{-1}} & A & \\
+    $\Gamma$ & 10 & -- & A & baseline; break-even in \cref{sec:breakeven} \\
+    $r_{\mathrm{free}}$, $r_{\mathrm{enc}}$ & 0.80, 1.0 & -- & A & retention per wash \\
+    $N_{\mathrm{enz}}$ & 204 & per shell & L & \cite{selivanovitch2021exclusion} \\
+    $R$, $L$ & 29, 4 & nm & L, A & \cite{patterson2012nanoreactors,selivanovitch2021exclusion} \\
+    $r_p$, $N_p$ & 0.95, 60 & nm, -- & design & \cref{sec:design} \\
+    $a_{\mathrm{NADH}}$ & 0.72 & nm & L & \cite{pigliacelli2024nadh} \\
+    $T$, pH, $S_0=N_0$ & 50, 8.8, 10 & \si{\celsius}, --, mM & op. & \\
+    $N_{\mathrm{sh}}$, $V_R$ & $10^{15}$, 1 & --, L & op. & $E_{\mathrm{tot}}=0.339~\mu\mathrm{M}$ \\
+    $t_b$, $n$ & 34, 10 & h, -- & op. & $t_b$: free enzyme reaches $0.9\,\Xeq$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Numerical Methods and Verification}\label{sec:numerics}
+\plan{Describe the tabulated-inverse solver: map $x=x_{\mathrm{eq}}(1-e^{-\lambda})$,
+integrate $1/G$ by the trapezoidal rule on a 562-point $\lambda$ grid, then invert by
+interpolation; the shell fixed point (\cref{eq:fixedpoint}) is solved by bisection.
+Independent reference: \texttt{solve\_ivp}/LSODA \cite{petzold1983lsoda,virtanen2020scipy}
+with \texttt{brentq} for the fixed point. Summarise the 18 automated tests (all
+passing) and the checks in \cref{fig:verification}: maximum table-vs-ODE error
+$\approx2\times10^{-6}$, Thiele effectiveness \cite{thiele1939relation} reproduced by a
+radial finite-volume lumen model (relative error $\leq 2.5\times10^{-3}$), analytical
+low-conversion cycle decay, and the Sobol estimators on the Ishigami function
+\cite{ishigami1990importance}.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig11_lumen_analytical_vs_numerical.png}
+  \caption{Verification. From left: lumen effectiveness factor, analytical Thiele
+  solution versus radial finite-volume model; table-based solver versus direct ODE
+  integration at \SI{70}{\celsius}; low-conversion cycle decay, analytical versus
+  solver; Sobol S1/ST estimates versus analytical values for the Ishigami test
+  function.}
+  \label{fig:verification}
+\end{figure}
+
+% =====================================================================
+\section{Results}\label{sec:results}
+
+\subsection{Free-enzyme baseline}\label{sec:free}
+\plan{Describe \cref{fig:free}: conversion approaches the equilibrium cap
+($\Xeq=0.074$) more quickly at higher temperature; at \SI{50}{\celsius} the free
+enzyme needs 33.3\,h to reach $0.9\,\Xeq$, which sets $t_b=\SI{34}{h}$. Comment on
+the long batch time as a consequence of the low derived ethanol $\kcat$.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig01_free_adhd_x_t.png}
+  \caption{Free AdhD baseline at pH 8.8, $S_0=N_0=\SI{10}{mM}$. Left: conversion
+  versus time from 25 to \SI{75}{\celsius} (dashed: $\Xeq$). Centre: concentration
+  profiles at \SI{50}{\celsius}. Right: absolute difference between the tabulated
+  solver and \texttt{solve\_ivp}.}
+  \label{fig:free}
+\end{figure}
+
+\subsection{Shell design}\label{sec:design}
+\plan{Explain the constraint-based design (retention $r_p<0.9\,r_{\mathrm{enz}}$, open
+area $\le0.30$, lumen crowding $\le0.40$, transport effectiveness $\ge0.99$) and the
+max--min margin selection; 156 of 176 candidates were feasible. Present
+\cref{fig:design} and \cref{tab:design}. Point out that retention is the binding
+margin and that the cofactor, not ethanol, sets the transport limit.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig02_design_margins_r_29_nm_dotted_selected.png}
+  \caption{Shell design at $R=\SI{29}{nm}$ for 60 (solid) and 72 (dashed) pores.
+  Left: normalised constraint margins versus pore radius (dotted: selected design,
+  dash-dot: NAD(H) radius). Centre: Renkin permeability to ethanol and NAD(H). Right:
+  worst-case Damk\"ohler numbers at \SI{75}{\celsius} (dashed: $\eta=0.99$).}
+  \label{fig:design}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Selected shell design and its worst-case transport metrics
+  (\SI{75}{\celsius}, highest $\kcat$, cofactor \SI{10}{mM}).}
+  \label{tab:design}
+  \small
+  \begin{tabular}{@{}lc@{\qquad}lc@{}}
+    \toprule
+    Outer radius $R$ & \SI{29}{nm} & $P_{\mathrm{EtOH}}$ & \SI{8.0e-4}{m\,s^{-1}} \\
+    Wall thickness $L$ & \SI{4}{nm} & $P_{\mathrm{NAD(H)}}$ & \SI{4.9e-6}{m\,s^{-1}} \\
+    Pore radius $r_p$ & \SI{0.95}{nm} & $\mathrm{Da}_S$ & \num{2.7e-6} \\
+    Pores $N_p$ & 60 & $\mathrm{Da}_{\mathrm{cofactor}}$ & \num{4.5e-4} \\
+    Open area $\varepsilon$ & 0.016 & $\eta_{\min}$ & 0.9995 \\
+    Lumen crowding & 0.353 & Lumen Thiele modulus & \num{1.5e-4} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{First-cycle comparison}\label{sec:firstcycle}
+\plan{Main first result (\cref{fig:firstcycle}). With reported kinetics the
+encapsulated initial rate is 0.449 of the free rate: the $\kcat$ penalty (0.126) is
+partly offset by the lower $K_m$ (factor 3.57), while transport costs essentially
+nothing (factor 0.99996) even though the wall carries 97.7\,\% of the ethanol
+resistance. Cycle-1 conversions: free 0.0666, encapsulated (reported) 0.0486,
+encapsulated (unchanged kinetics) 0.0672.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig03_cycle_1_50_c_ph_8_8.png}
+  \caption{First batch at \SI{50}{\celsius}, pH 8.8. Left: conversion versus time for
+  free AdhD, encapsulated AdhD with reported kinetics ($\rho_k=0.126$, $\rho_K=0.197$)
+  and encapsulated AdhD with unchanged kinetics ($\rho_k=\rho_K=1$). Centre:
+  decomposition of the encapsulated/free initial-rate ratio. Right: ethanol transport
+  resistances of the shell wall and external film.}
+  \label{fig:firstcycle}
+\end{figure}
+
+\subsection{Repeated cycles}\label{sec:repeated}
+\plan{Describe \cref{fig:cycles} and \cref{tab:cycles}: the free enzyme loses
+activity through both washing (80\,\% retention) and deactivation; the encapsulated
+enzyme overtakes it in cumulative product after about six cycles at
+\SI{50}{\celsius} and after two to three cycles at 65--\SI{75}{\celsius}.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig05_50_c.png}
+  \caption{Ten repeated batches at 50, 65 and \SI{75}{\celsius}. Top: conversion per
+  cycle (dotted: $\Xeq$). Bottom: cumulative product per mole of enzyme. Baseline
+  $\Gamma=10$, $r_{\mathrm{free}}=0.80$, $r_{\mathrm{enc}}=1$.}
+  \label{fig:cycles}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Repeated-batch summary (10 cycles). TTN in mol product per mol enzyme;
+  $n_{1/2}$ in cycles.}
+  \label{tab:cycles}
+  \small
+  \begin{tabular}{@{}c l S[table-format=1.4] S[table-format=1.4] S[table-format=5.0] S[table-format=2.1]@{}}
+    \toprule
+    $T$ (\si{\celsius}) & Case & {$X_1$} & {$X_{10}$} & {TTN} & {$n_{1/2}$} \\
+    \midrule
+    50 & Free                       & 0.0666 & 0.0093 & 10179 & 2.3 \\
+       & Encapsulated, reported     & 0.0486 & 0.0466 & 14047 & 93.4 \\
+       & Encapsulated, ratio $=1$   & 0.0672 & 0.0660 & 19659 & 93.4 \\
+    \midrule
+    65 & Free                       & 0.0702 & 0.0007 & 6723  & 1.1 \\
+       & Encapsulated, reported     & 0.0596 & 0.0497 & 16168 & 17.9 \\
+       & Encapsulated, ratio $=1$   & 0.0717 & 0.0678 & 20652 & 17.9 \\
+    \midrule
+    75 & Free                       & 0.0695 & 0.0000 & 3655  & 0.5 \\
+       & Encapsulated, reported     & 0.0647 & 0.0375 & 15245 & 6.4 \\
+       & Encapsulated, ratio $=1$   & 0.0728 & 0.0593 & 19989 & 6.4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Temperature performance}\label{sec:temperature}
+\plan{Describe \cref{fig:temperature}: optimum temperature for TTN shifts from about
+\SI{47}{\celsius} (free) to about \SI{67}{\celsius} (encapsulated); $k_d$ crosses
+$1/t_b$ near \SI{74}{\celsius}. Results above \SI{75}{\celsius} (shaded) are
+extrapolations because the procapsid-to-wiffleball transition
+\cite{teschke2003penton,selivanovitch2021exclusion} is not modelled.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{fig06_cycle_1_vs_temperature_dotted_x_eq.png}
+  \caption{Temperature dependence. Top: conversion in cycle 1 and cycle 10. Bottom
+  left: total turnover number over ten cycles. Bottom right: free-enzyme deactivation
+  constant compared with $1/t_b$. Shaded region ($>\SI{75}{\celsius}$): wiffleball
+  conversion of the shell is not modelled.}
+  \label{fig:temperature}
+\end{figure}
+
+\subsection{Break-even analysis}\label{sec:breakeven}
+\plan{Use \cref{fig:breakeven} to state the conditions under which
+$\dXbar\ge0$: required $\Gamma$ with reported kinetics rises from $\approx1$ at
+\SI{50}{\celsius} to 1.28 at \SI{70}{\celsius} and 1.69 at \SI{85}{\celsius}; the
+required shell permeability is $\sim\SI{7e-7}{m\,s^{-1}}$, about $10^{3}$ below the
+designed shell; with $\Gamma=1$ encapsulation pays only if free-enzyme retention per
+wash falls below $\approx0.91$ at \SI{50}{\celsius}.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig04_a_enhancement_of_thermal_stability.png}
+  \caption{Parameters deciding the encapsulation advantage $\dXbar$ (mean over ten
+  cycles). (a) Thermal stability enhancement factor $\Gamma$. (b) Intrinsic turnover
+  ratio $\rho_k$ (dotted: reported value). (c) Shell permeability required to avoid
+  transport limitation. (d) Free-enzyme retention per wash. (e) Advantage versus
+  temperature. (f) Advantage versus $\rho_k$ at \SI{70}{\celsius}.}
+  \label{fig:breakeven}
+\end{figure}
+
+\subsection{Effect of capsid morphology (planned)}\label{sec:morphology}
+\plan{Planned extension: repeat the comparison for the expanded (EX) and wiffleball
+(WB) forms using their loadings (174 and $\sim$70 enzymes) and effective pore radii
+(1.35\,nm and $\sim$5\,nm) \cite{selivanovitch2021exclusion}, once EX/WB kinetic
+constants are read from \cite{patterson2012nanoreactors}.}
+
+\begin{figure}[htbp]
+  \centering
+  \placeholder{Grouped bars or curves: cycle-1 conversion, TTN and $\dXbar$ for
+  procapsid (PC), expanded (EX) and wiffleball (WB) shells at 50 and
+  \SI{70}{\celsius}, with literature loadings and pore radii.}
+  \caption{\emph{(Planned.)} Influence of P22 capsid morphology on encapsulated AdhD
+  performance.}
+  \label{fig:morphology}
+\end{figure}
+
+\subsection{Global sensitivity analysis}\label{sec:sensitivity}
+\plan{Method summary: Sobol first-order ($S_1$) and total ($S_T$) indices
+\cite{sobol2001global} with the Saltelli and Jansen estimators
+\cite{saltelli2010variance,jansen1999analysis}, scrambled Sobol sampling, $N=1024$
+base samples (15\,360 runs for Set A, 13 parameters; 24\,576 runs for Set B,
+22 parameters), bootstrap 95\,\% confidence intervals, plus one-at-a-time (OAT)
+swings. Results for $\dXbar$ (\cref{fig:sobol}): Set A is led by $\rho_k$
+($S_T\approx0.34$), pH ($\approx0.25$), $T$ ($\approx0.23$) and $S_0$ ($\approx0.19$);
+adding assumed parameters (Set B) keeps $\rho_k$ and $T$ on top, with $\Gamma$, $E_d$
+and $r_{\mathrm{free}}$ at $S_T\approx0.09$--0.10. Discuss that $\sum S_T>1$ and the
+gap between $S_1$ and $S_T$ indicate strong interactions, and why OAT and Sobol rank
+pH and $K_P$-type parameters differently.}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig07_top_sobol_indices_set_a_literature_bounded_operating.png}
+    \caption{Set A: literature-bounded and operating parameters (13).}
+    \label{fig:sobolA}
+  \end{subfigure}\\[6pt]
+  \begin{subfigure}{\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig09_top_sobol_indices_set_b_set_a_assumed_parameters.png}
+    \caption{Set B: Set A plus parameters without literature values (22).}
+    \label{fig:sobolB}
+  \end{subfigure}
+  \caption{Sensitivity of the mean encapsulation advantage $\dXbar$. Left: Sobol
+  total ($S_T$) and first-order ($S_1$) indices for the ten most influential
+  parameters. Right: one-at-a-time swing between the low and high ends of each range.
+  Detailed results for $X_{\mathrm{enc},1}$ and $\Delta X_1$ with confidence intervals
+  are in \cref{fig:sobolA-detail,fig:sobolB-detail}.}
+  \label{fig:sobol}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \placeholder{Histogram (or empirical CDF) of $\dXbar$ over the Sobol sample of Set B,
+  with the fraction of parameter combinations giving $\dXbar>0$ annotated; optionally
+  split by temperature tercile.}
+  \caption{\emph{(Planned.)} Distribution of the encapsulation advantage under
+  parameter uncertainty and the probability that encapsulation outperforms the free
+  enzyme.}
+  \label{fig:uncertainty}
+\end{figure}
+
+\subsection{Comparison with published kinetic data (planned)}\label{sec:validation}
+\plan{The P22 literature reports initial rates versus acetoin concentration rather
+than progress curves \cite{patterson2012nanoreactors,selivanovitch2021exclusion}.
+Plan: digitise those curves, re-run the rate-law core of the model for acetoin
+reduction, and show that it reproduces the reported free and encapsulated Michaelis--Menten
+behaviour (a consistency check, not an independent validation of the ethanol model).}
+
+\begin{figure}[htbp]
+  \centering
+  \placeholder{Initial rate (turnover, \si{s^{-1}}) versus acetoin concentration:
+  digitised points for free AdhD and PC-AdhD from the literature, with model curves
+  using the fitted $\kcat$ and $K_m$ and the stated enzyme concentration (\SI{650}{nM}).}
+  \caption{\emph{(Planned.)} Model rate law against published initial-rate data for
+  free and P22-encapsulated AdhD (acetoin reduction).}
+  \label{fig:validation}
+\end{figure}
+
+% =====================================================================
+\section{Discussion}\label{sec:discussion}
+
+\subsection{When does encapsulation pay?}\label{sec:disc-when}
+\plan{Synthesise \cref{sec:repeated,sec:breakeven,sec:sensitivity}: the advantage
+comes from retention and stability, not from the first batch; even a modest
+$\Gamma$ suffices with reported kinetics, while recovering intrinsic turnover
+($\rho_k\to1$) is the single biggest lever. Shell transport is not a design
+constraint for small substrates.}
+
+\subsection{Limitations and model uncertainty}\label{sec:limitations}
+\plan{Discuss: (i) substrate mismatch, since encapsulation ratios come from acetoin
+reduction and are applied to ethanol oxidation; (ii) the ethanol $K_S$ proxy
+(86.8\,mM) versus the ethanol $K_m$ listed in the literature dossier (4.36\,mM),
+which lies outside the Set A range \todo{resolve}; (iii) $\Gamma$, $E_d$ and
+$r_{\mathrm{free}}$ have no measured values; (iv) the Sobol runs for Set A hold $\Gamma=10$
+and $r_{\mathrm{free}}=0.80$ fixed, which favours encapsulation \todo{state or rerun};
+(v) equilibrium cap $\Xeq\approx0.074$ and no cofactor regeneration; (vi) lumen crowding
+0.35 is close to its 0.40 limit; (vii) no morphology change above \SI{75}{\celsius}.}
+
+\subsection{Recommended experiments}\label{sec:experiments}
+\plan{Prioritised by sensitivity: measure $\kcat$ and $K_m$ of free and encapsulated
+AdhD for ethanol at pH 8.8; measure thermal inactivation of both forms at 2--3
+temperatures to obtain $\Gamma$ and $E_d$; quantify free-enzyme recovery per wash for
+the chosen separation method.}
+
+% =====================================================================
+\section{Conclusions}\label{sec:conclusions}
+\plan{Three to five sentences answering the objectives in \cref{sec:objectives},
+with the key numbers (TTN gain, break-even $\Gamma$, dominant Sobol parameters) and a
+one-line recommendation.}
+
+% =====================================================================
+\section*{Code and Data Availability}
+\addcontentsline{toc}{section}{Code and Data Availability}
+\plan{State that all results come from \texttt{enzyme\_shells\_updated.py} (Python,
+NumPy/SciPy \cite{virtanen2020scipy}); running it regenerates every figure in
+\texttt{figures/} and the CSV tables; \texttt{--test} runs the verification suite.}
+
+% =====================================================================
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+% =====================================================================
+\clearpage
+\appendix
+\section{Sensitivity-Analysis Parameter Ranges}\label{app:ranges}
+\plan{Short note on uniform vs log-uniform sampling and how each range was chosen.}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Parameter ranges for the sensitivity analysis. Set A: rows above the rule;
+  Set B adds the rows below it.}
+  \label{tab:ranges}
+  \small
+  \begin{tabular}{@{}l l l l l@{}}
+    \toprule
+    Parameter & Nominal & Low & High & Scale \\
+    \midrule
+    $T$ (K) & 323.15 & 298.15 & 348.15 & lin \\
+    $S_0$ (mM) & 10 & 5 & 50 & log \\
+    $N_0$ (mM) & 10 & 5 & 50 & log \\
+    $N_{\mathrm{sh}}$ & $10^{15}$ & $3\times10^{14}$ & $3\times10^{15}$ & log \\
+    $a_{\mathrm{rel}}$ & 0.01 & 0.001 & 0.01 & log \\
+    $K_S$ (mM) & 86.8 & 10 & 120 & log \\
+    $\rho_k$ & 0.126 & 0.126 & 1 & lin \\
+    $\rho_K$ & 0.197 & 0.197 & 1 & lin \\
+    pH & 8.8 & 8.0 & 9.5 & lin \\
+    $N_{\mathrm{enz}}$ & 204 & 175 & 250 & lin \\
+    $R$ (nm) & 29 & 28 & 32 & lin \\
+    $r_p$ (nm) & 0.95 & 0.95 & 2.2 & lin \\
+    $N_p$ & 60 & 60 & 72 & lin \\
+    \midrule
+    $E_a$ (\si{kJ\,mol^{-1}}) & 24.2 & 15 & 35 & lin \\
+    $E_d$ (\si{kJ\,mol^{-1}}) & 100 & 60 & 140 & lin \\
+    $\Gamma$ & 1 & 1 & 100 & log \\
+    $K_P$ (mM) & 5 & 0.5 & 50 & log \\
+    $\tau$ & 1.5 & 1 & 3 & lin \\
+    $D_S$ (\si{m^2\,s^{-1}}) & $1.0\times10^{-9}$ & $0.6\times10^{-9}$ & $1.23\times10^{-9}$ & lin \\
+    $N$ (rpm) & 300 & 100 & 600 & log \\
+    $r_{\mathrm{free}}$ & 1.0 & 0.7 & 1.0 & lin \\
+    $r_{\mathrm{enc}}$ & 1.0 & 0.9 & 1.0 & lin \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Detailed Sensitivity Results}\label{app:sobol}
+\plan{Two sentences pointing out output-dependent rankings: $X_{\mathrm{enc},1}$ is
+driven by loading and operating variables, while the advantage metrics are driven by
+$\rho_k$.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig08_sobol_x_enc_cycle_1.png}
+  \caption{Set A detailed results for three outputs: $X_{\mathrm{enc},1}$,
+  $\Delta X_1=X_{\mathrm{enc},1}-X_{\mathrm{free},1}$ and $\dXbar$. Top: Sobol $S_T$ and
+  $S_1$ with bootstrap 95\,\% confidence intervals. Bottom: OAT tornado plots about
+  the nominal value (green: high end, orange: low end).}
+  \label{fig:sobolA-detail}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig10_sobol_x_enc_cycle_1.png}
+  \caption{Set B detailed results, laid out as in \cref{fig:sobolA-detail}.}
+  \label{fig:sobolB-detail}
+\end{figure}
+
+\section{Verification Test Suite}\label{app:tests}
+\plan{Table of the 18 automated tests grouped as physical limits, solver versus
+independent ODE, analytical results, constants and trends, and sensitivity-analysis
+machinery, with tolerance and pass/fail status (currently 18/18 passing).}
+
+\end{document}
