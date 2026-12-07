@@ -533,6 +533,65 @@ with the key numbers (TTN gain, break-even $\Gamma$, dominant Sobol parameters) 
 one-line recommendation.}
 
 % ---------- References -------------------------------------------------
+% =====================================================================
+% Declaration on the use of generative AI
+% EDIT: fill in the tool names and dates, keep only the table rows that
+% are true for your team, and delete the rest.
+% =====================================================================
+\section*{Declaration on the Use of Generative AI}
+\addcontentsline{toc}{section}{Declaration on the Use of Generative AI}
+\label{sec:ai-declaration}
+
+\noindent
+The authors used generative AI tools in preparing this work, as itemised below.
+All model formulation choices, parameter selections, numerical results and
+conclusions were reviewed and verified by the authors, who take full
+responsibility for the content of this report, including any errors.
+
+\medskip
+
+\medskip
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+  \toprule
+  \textbf{Task} & \textbf{How AI was used} & \textbf{How the output was verified} \\
+  \midrule
+  Literature search &
+  Suggested candidate references and summarised abstracts &
+  Every citation checked against the original publication; values traced to the
+  cited table or figure \\
+  \addlinespace
+  Model formulation &
+  Discussed rate-law and transport-model options &
+  Derivations re-done by hand; limiting cases checked analytically \\
+  \addlinespace
+  Code &
+  Drafted and debugged portions of \texttt{enzyme\_shells\_updated.py} &
+  Reviewed line by line; checked by the automated test suite
+  (\cref{app:tests}) and against independent ODE integration \\
+  \addlinespace
+  Figures &
+  Assisted with \textsc{Matplotlib} layout and formatting &
+  Plotted data regenerated from the model; axes and values checked against the
+  CSV output \\
+  \addlinespace
+  Writing &
+  Suggested structure; edited author-written text for grammar and concision &
+  All technical statements written and checked by the authors \\
+  \bottomrule
+\end{tabularx}
+
+\medskip
+
+\medskip
+\noindent
+No AI tool was used to fabricate data, results or citations. Where an AI tool
+produced text or code that was retained, it was checked against primary sources
+or independent calculations before inclusion.
+
+\medskip
+\noindent\rule{0.6\linewidth}{0.4pt}\\
+
+
 \bibliographystyle{unsrtnat}
 \bibliography{references}
 
@@ -601,9 +660,12 @@ $\rho_k$.}
   \label{fig:sobolB-detail}
 \end{figure}
 
+
 \section{Verification Test Suite}\label{app:tests}
 \plan{Table of the 18 automated tests grouped as physical limits, solver versus
 independent ODE, analytical results, constants and trends, and sensitivity-analysis
 machinery, with tolerance and pass/fail status (currently 18/18 passing).}
+
+
 
 \end{document}
