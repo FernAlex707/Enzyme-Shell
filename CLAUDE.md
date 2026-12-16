@@ -43,10 +43,10 @@ Each section has a `run_sectionN()`; `run_part1/2/3()` call them, and the `__mai
 - New model pieces get an analytical, limiting-case or independent-solver check as a new `test_` function in the script. `tests/test_model.py` picks it up automatically. Make sure the test can fail.
 - Figures are named `figNN_<axes title>.png`, numbered in creation order. Adding a figure or changing a title renames files that `report.tex` includes; check the `\includegraphics` lines afterwards.
 
-## Known open issues (from the Dec 2026 review)
+## Known open issues
 
-- Baseline inconsistency: `BASE` sets `gamma=10.0`, `ret_free=0.80`, but the Section 1 comment and the `UNC_ASSUMED` nominals say 1. The headline free-vs-encapsulated numbers depend on this choice. The team has to decide which baseline is meant; don't change it silently.
-- The ethanol K<sub>m</sub> is a 2,3-butanediol proxy (86.8 mM); the encapsulation ratios come from acetoin reduction (Patterson et al. 2012).
+- Baseline: `BASE` uses `gamma=10.0`, `ret_free=0.80`. These are illustrative values that favour encapsulation; neither is measured. The report leads with the break-even thresholds (Section 6 of the script, including the single-advantage table) rather than with the baseline comparison. Set A of the sensitivity analysis holds both at these values.
+- The ethanol K<sub>m</sub> is a 2,3-butanediol proxy (86.8 mM). A literature value of 4.36 mM lies outside the Set A range; the report discusses its effect as a limitation. The encapsulation ratios come from acetoin reduction (Patterson et al. 2012).
 - Many parameters are estimates; don't treat them as verified.
 
 ## AI use is logged
