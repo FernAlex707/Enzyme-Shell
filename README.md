@@ -1,6 +1,6 @@
 # Computational Model of Protein-Shell Immobilized ADH
 
-*One-page project plan. The full step-by-step roadmap and weekly timeline are in [ROADMAP.md](ROADMAP.md).*
+CHME 5137 course project. We compare free alcohol dehydrogenase (AdhD) with AdhD packed inside the P22 virus-like protein shell, used as a reusable catalyst in a repeated-batch reactor. The write-up is [report.tex](report.tex); the original plan and timeline are in [ROADMAP.md](ROADMAP.md).
 
 ## Getting started
 
@@ -33,55 +33,39 @@ pip install -r requirements.txt
 
 ### 3. Run the model
 
-The model is in `enzyme_shells.py`. You can run it as a plain Python script or as a Jupyter notebook. Only the `.py` file is kept in git. To make the notebook, `enzyme_shells.ipynb`, from it, run:
-
-```bash
-jupytext --sync enzyme_shells.py
-```
-
-The notebook has the same code, with a heading for each section.
-
-To run the script:
+The whole model is in [enzyme_shells.py](enzyme_shells.py). Run it from the project folder:
 
 ```bash
 python enzyme_shells.py
 ```
 
-It prints the main results (shell geometry, permeabilities, dimensionless groups, conversions) and saves every figure as a PNG in `figures/`. As a notebook, open the `.ipynb` in JupyterLab (`jupyter lab`) or VS Code and run all cells. The figures then appear inline and are also saved to `figures/`.
+It takes one to two minutes. It prints the results of each section and writes eleven figures (`figNN_<title>.png`) and some CSV tables into `figures/`. The PNGs in `figures/` are committed, because the report includes them from there (`\graphicspath{{figures/}}`); the CSVs are not. If a change to the model changes a figure, rerun the script and commit the new PNGs together with the code.
+
+Figures are numbered in the order they are made and named from their plot title, so adding a figure or changing a title renames files that `report.tex` refers to. Check the `\includegraphics` lines after such a change.
 
 ### 4. Run the tests
 
-The checks that the model is right are unit tests in [tests/](tests/), not part of the script. Each one compares the code with an analytical solution, a limiting case or a conservation law. Run them from the project folder:
+The model's 18 verification tests compare it with analytical solutions, limiting cases and an independent ODE integration. They are the `test_` functions near the end of `enzyme_shells.py`, and there are two ways to run them:
 
 ```bash
-pytest
+pytest                          # uses tests/test_model.py, which collects them from the script
+python enzyme_shells.py --test  # the same tests, without pytest
 ```
 
-They take a few seconds. Run them after every change to the model, and before you commit. A failing test means the change broke agreement with a result we know is true, so find out why before going on.
+Both take a couple of seconds. Run them after every change to the model and before you commit. A new test only has to be added to the script: `tests/test_model.py` picks up every `test_` function automatically. Make sure a new test can fail by breaking the model on purpose once.
 
-| File | What it checks |
+| Group | What the tests check |
 |---|---|
-| `test_parameters.py` | Free and encapsulated cases have the same total catalytic capacity; `porosity()` rejects impossible pore geometries |
-| `test_free_enzyme.py` | Free-enzyme batch against the integrated Michaelis–Menten equation (Lambert W); mass balance; first- and zero-order limits |
-| `test_shell_transport.py` | Renkin hindrance; well-mixed shell at zero and infinite permeability; η = 1/(1 + Da) in the first-order limit; spherical η limits; Da = φ²/(3 Bi); encapsulated never faster than free |
-| `test_radial.py` | Finite-volume grid geometry; first-order profile against the analytical sinh solution; transient conservation and bounds; radial model against the well-mixed one |
-| `test_external_mass_transfer.py` | Sh = 2 for a stagnant sphere; slip velocity continuous at the Kolmogorov scale; film and shell resistances in series; the film never raises conversion |
+| Physical limits | Conversion is between 0 and the equilibrium conversion; the equilibrium satisfies K'; a long batch without deactivation reaches equilibrium |
+| Solver | The fast table-based batch solver agrees with `solve_ivp`; an "encapsulated" enzyme with free-enzyme kinetics, no transport resistance and equal stability and retention reproduces the free enzyme |
+| Analytical results | Initial rate against its closed form; lumen effectiveness factor against the Thiele solution; well-mixed lumen against the radial finite-volume model; activity decay and operational half-life; low-conversion cycle decay |
+| Constants and trends | 130 min half-life at 100 °C; Arrhenius reference value; conversion falls with cycle number and rises with enzyme loading; lower retention or stability never helps; the chosen shell meets every design constraint; the batch time reaches 90 % of equilibrium |
+| Sensitivity analysis | The Sobol estimator reproduces the analytical Ishigami indices; samples stay inside the parameter ranges |
 
-When you add a new piece of the model, add its check as a test in the same way.
+### 5. Notebooks
 
-### 5. Keep the two files in sync
-
-The notebook and the script are *paired* with [jupytext](https://jupytext.readthedocs.io/). The `.py` file uses the "percent" format: every `# %%` line starts a code cell and every `# %% [markdown]` line starts a text cell.
-
-- In **JupyterLab** (with jupytext installed), saving the notebook updates the `.py` file as well, and opening the notebook picks up any changes made to the `.py` file.
-- In **VS Code**, install the **Jupytext Sync** extension (see below) and the files sync each time you save.
-- In any other editor, the files don't sync on their own. After editing one, run this to update the other:
-
-  ```bash
-  jupytext --sync enzyme_shells.py
-  ```
-
-  Jupytext keeps whichever file changed most recently, so sync before you switch from editing one file to editing the other.
+- **`enzyme_shells_annotated.ipynb`** is the version to read. It has the same code as `enzyme_shells.py`, cell for cell, with a written explanation before each step. It is a separate copy, not synced: if you change the code in the script, copy the change into this notebook too, or say in the notebook which commit it matches.
+- **`enzyme_shells.ipynb`** (not committed) is a plain notebook of the script, paired with it by [jupytext](https://jupytext.readthedocs.io/). Create it with `jupytext --sync enzyme_shells.py`. The `.py` file uses the "percent" format: every `# %%` line starts a code cell and every `# %% [markdown]` line starts a text cell. In JupyterLab with jupytext installed, or in VS Code with the Jupytext Sync extension, saving either file updates the other. In any other editor, run `jupytext --sync enzyme_shells.py` after editing; jupytext keeps whichever file changed most recently, so sync before switching from one to the other.
 
 #### Using the Jupytext Sync extension in VS Code
 
@@ -94,59 +78,72 @@ The notebook and the script are *paired* with [jupytext](https://jupytext.readth
 
 If the files stop syncing, **Jupytext: Show Logs** shows what the extension ran and any errors. You can always fall back to running `jupytext --sync` in a terminal.
 
-Only the `.py` file goes into git (`.gitignore` excludes `*.ipynb`), so **sync before you commit**. If you don't, changes you made in the notebook stay out of the commit. The `.py` is plain code, so its diffs are easy to read; a notebook stores its outputs and images as JSON. If the notebook goes missing or gets into a mess, delete it and run the same `jupytext --sync` command to rebuild it from the script.
+`.gitignore` excludes `*.ipynb` (except the annotated notebook), so the paired notebook never goes into git and **only the `.py` counts**: sync before you commit, or notebook-only edits are lost. If the paired notebook gets into a mess, delete it and run `jupytext --sync enzyme_shells.py` to rebuild it.
+
+Commit from the command line, VS Code or GitHub Desktop rather than by uploading files on the GitHub website: web uploads ignore `.gitignore`.
 
 ## The system and the question
 
-We model alcohol dehydrogenase (ADH) encapsulated in a porous protein shell used as a reusable catalyst in a repeated-batch reactor. Our reference case is AdhD from *Pyrococcus furiosus* packaged inside the bacteriophage P22 capsid, because it is the best-characterized ADH-in-a-shell system. We want to find out how pore size and pore number set the shell's diffusional resistance and effectiveness factor, how activity decays over repeated cycles through enzyme deactivation, leaching and pore blockage, and which pore design gives the best conversion over a run.
+AdhD from *Pyrococcus furiosus* oxidizes ethanol with NAD⁺, reversibly, at pH 8.8:
+
+Ethanol + NAD⁺ ⇌ Acetaldehyde + NADH + H⁺
+
+Each batch runs for a fixed time; then the enzyme is washed, separated and reused with fresh substrate and cofactor. Free and encapsulated AdhD carry the same enzyme inventory and follow the same protocol. They differ in four ways only: the intrinsic kinetics (encapsulation changes k<sub>cat</sub> and K<sub>m</sub>), thermal deactivation (the shell may stabilize the enzyme by a factor Γ), the fraction of enzyme kept at each wash, and the shell's resistance to transport.
+
+**The question:** under which conditions is it worth putting AdhD in a P22 shell for repeated batch use, and does the shell's pore design matter?
+
+The model answers it in three parts:
+
+1. **Shell design.** We search shell radius, wall thickness, pore radius, pore number and enzyme loading for designs that keep the enzyme in (r<sub>pore</sub> < 0.9 r<sub>enzyme</sub>) while letting ethanol and NAD(H) through (transport effectiveness ≥ 0.99), with limits on open area and lumen crowding. For every feasible design the Damköhler number is about 10⁻⁶ and η ≈ 1: the shell is not transport-limiting, so pore size and pore number barely affect the rate.
+2. **Free against encapsulated.** First-cycle conversion, conversion over repeated cycles, total turnover number and operational half-life, at 50 to 75 °C. A break-even analysis finds how much thermal stabilization Γ, or how much loss of free enzyme per wash, encapsulation needs to come out ahead.
+3. **Sensitivity.** One-at-a-time and Sobol analyses (N = 1024, bootstrap 95 % intervals) over 13 literature-bounded parameters (Set A) and 22 parameters including assumed ones (Set B).
 
 ## Inputs → physics → outputs
 
-| Inputs (what we vary) | Physics (what connects them) | Outputs (what we predict, and what we compare with) |
+| Inputs | Physics | Outputs |
 |---|---|---|
-| Pore radius and pore number (→ porosity ε) | Michaelis–Menten kinetics, later with NAD(H) as a second substrate and product inhibition | Effectiveness factor η vs. Thiele modulus φ / Damköhler number Da |
-| Shell radius *R* | Reaction–diffusion in a sphere: $\partial C/\partial t = D\,\frac{1}{r^2}\partial_r(r^2\partial_r C) - v(C)$ | Conversion and yield per batch |
-| Enzyme loading per shell | Shell as a permeable boundary: $\text{flux} = P_{shell}(C_{out} - C_{in})$, with $P_{shell} = \varepsilon H D / (\tau L_{shell})$ and *H* from the Renkin equation | Radial concentration profiles |
-| Mixing rate | External film: Sherwood correlation for $k_L$ (Sh → 2 for nanoparticles) | Activity vs. cycle number |
-| Temperature | Arrhenius $k_{cat}(T)$; thermal deactivation $dE/dt = -k_d(T)E$ | Design map: conversion over pore size × pore number |
-| Number of cycles | Washing step with size-dependent leaching; pore blockage $d\varepsilon/dt = -k_b\cdot(\text{foulant})$ | **Compare with:** free vs. encapsulated kinetics (Ref. 3), size-exclusion trends across P22 morphologies (Ref. 2), limit cases φ → 0 (η → 1) and large φ (η ≈ 1/φ) |
+| Shell radius, wall thickness, pore radius, pore number, enzymes per shell | Pore permeability with Renkin hindrance; shell and external film (Sherwood correlation at the Kolmogorov scale) resistances in series; lumen reaction–diffusion (Thiele modulus, radial finite volumes) | Feasible shell designs and their constraint margins; Da and η for ethanol and NAD(H) |
+| Initial ethanol and NAD⁺, number of shells, pH | Reversible two-substrate Michaelis–Menten rate law, consistent with the Haldane relation, with an apparent equilibrium constant K' = K<sub>eq</sub>/[H⁺]; inside a shell, a quasi-steady lumen concentration set by the shell's permeability | Conversion against time; equilibrium conversion |
+| Temperature | Arrhenius k<sub>cat</sub>(T); first-order thermal deactivation k<sub>d</sub>(T) anchored to the 130 min half-life at 100 °C; shell stabilization Γ = k<sub>d,free</sub>/k<sub>d,enc</sub> | Conversion and turnover against temperature |
+| Number of cycles, batch time, retention per wash | Enzyme activity carried from cycle to cycle (deactivation during the batch, loss at each wash) | Conversion per cycle, total turnover number, operational half-life, break-even Γ and retention |
+| Uncertain parameter ranges (below) | Sobol variance decomposition (Saltelli S1, Jansen ST) | First-order and total sensitivity indices |
 
 ## Uncertain inputs
 
-Rough first list. Milestone 2's sensitivity analysis starts here. All ranges still need checking against the original papers.
+These are the ranges the sensitivity analysis samples (`UNC_A` and `UNC_ASSUMED` in Section 9 of the script). The sources for each value are in Section 1 of the script and in the report's parameter table.
 
-| Input | Range | Where the range came from |
+| Parameter | Range | Set |
 |---|---|---|
-| Pore radius | ~1.25–5 nm (2.5–10 nm diameter) | ~2.5 nm pores in P22 procapsid (Ref. 3); ~10 nm openings in the "wiffleball" form (Ref. 2) |
-| Shell permeability $P_{shell}$ | 10⁻⁷ to 10 cm/s | Low end: values explored in the microcompartment model (Ref. 1); high end: Ref. 1's estimate for free diffusion through the open pore area. The gap is attributed to pore electrostatics, which Renkin ignores |
-| *k*<sub>cat</sub> | 0.46–0.80 s⁻¹ | Encapsulated vs. free AdhD (Ref. 3, SI) |
-| *K*<sub>m</sub> | 3.0–4.7 mM | Free vs. encapsulated AdhD (Ref. 3, SI) |
-| Enzymes per shell | ~50–250 | ~204 AdhD per capsid (Ref. 2); fewer when co-assembled with scaffold protein (Ref. 3). Range is our guess |
-| Shell radius *R* | 25–35 nm | 58 nm P22 diameter (Ref. 3); expanded forms are larger |
-| Substrate *D* (small alcohol/ketone) | 0.8–1.3 × 10⁻⁹ m²/s | Typical small-solute values in water (ethanol ≈ 1.2 × 10⁻⁹); to confirm for our substrate |
-| NAD(H) *D* | 2–7 × 10⁻¹⁰ m²/s | Stokes–Einstein estimate from molecular size; needs a literature value |
-| Tortuosity τ | 1–3 | Assumed; a thin monolayer shell is likely close to 1. To be fitted |
-| *k*<sub>d</sub> | 0 to ~9 × 10⁻⁵ s⁻¹ | Upper bound from AdhD's 130 min half-life at 100 °C (Machielsen et al. 2006); much lower at our temperatures |
-| *k*<sub>b</sub> (pore blockage) | Unknown; span 0 to "50 % porosity loss in 10 cycles" | No source yet. To be fitted or treated as a scenario parameter |
+| Temperature | 25–75 °C | A |
+| Initial ethanol, initial NAD⁺ | 5–50 mM each | A |
+| Number of shells (1 L reactor) | 3 × 10¹⁴ – 3 × 10¹⁵ | A |
+| Ethanol activity relative to 2,3-butanediol | 0.001–0.01 | A |
+| Ethanol K<sub>m</sub> (a 2,3-butanediol proxy; no ethanol value is published) | 10–120 mM | A |
+| k<sub>cat,enc</sub>/k<sub>cat,free</sub> | 0.126–1 | A |
+| K<sub>m,enc</sub>/K<sub>m,free</sub> | 0.197–1 | A |
+| pH | 8.0–9.5 | A |
+| Enzymes per shell | 175–250 | A |
+| Shell radius | 28–32 nm | A |
+| Pore radius | 0.95–2.2 nm | A |
+| Pores per shell | 60–72 | A |
+| Activation energy E<sub>a</sub> | 15–35 kJ/mol | B (assumed) |
+| Deactivation energy E<sub>d</sub> | 60–140 kJ/mol | B (assumed) |
+| Thermal stabilization Γ | 1–100 | B (assumed) |
+| Acetaldehyde K<sub>m</sub> | 0.5–50 mM | B (assumed) |
+| Pore tortuosity τ | 1–3 | B (assumed) |
+| Ethanol diffusivity | 0.6–1.23 × 10⁻⁹ m²/s | B (assumed) |
+| Stirring rate | 100–600 rpm | B (assumed) |
+| Free-enzyme retention per wash | 0.7–1.0 | B (assumed) |
+| Encapsulated-enzyme retention per wash | 0.9–1.0 | B (assumed) |
 
-## Three key references
+## Key references
 
-1. Sutter, M.; Boehringer, D.; Gutmann, S.; et al. (2008). Structural basis of enzyme encapsulation into a bacterial nanocompartment. Nature Structural & Molecular Biology. Using it for: shell structure, pore sizes, and how enzymes sit inside a protein shell.
-   https://pubmed.ncbi.nlm.nih.gov/19172747/
-2. Johnson, K. A.; Goody, R. S. (2011). The original Michaelis constant: translation of the 1913 Michaelis-Menten paper. Biochemistry. Takeaway:  the kinetic equation and its assumptions.
-   https://pmc.ncbi.nlm.nih.gov/articles/PMC3381512/
-   
-3. Sensitivity analysis
-Saltelli, A.; Annoni, P.; Azzini, I.; et al. (2010). Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index. Computer Physics Communications. Using it for: Sobol indices.
-  https://www.sciencedirect.com/science/article/abs/pii/S0010465509003087
+The full list is in [references.bib](references.bib). The model rests mainly on these:
 
-## The first thing we'll compute
-
-Steady-state effectiveness factor for one substrate and one Michaelis–Menten enzyme inside a sphere of radius *R*, with the shell as a permeable boundary. First the well-mixed-interior version, which is a single algebraic equation:
-
-$$\frac{3P_{shell}}{R}\,(C_{out} - C_{in}) = \frac{V_{max}\,C_{in}}{K_m + C_{in}}, \qquad \eta = \frac{v(C_{in})}{v(C_{out})}$$
-
-Then the same problem with radial finite volumes, checked against it. We sweep $P_{shell}$ across the full uncertain range and plot η against $\text{Da} = V_{max}R / (3P_{shell}K_m)$. A back-of-envelope estimate with the values above puts Da ≈ 1 near $P_{shell}$ ≈ 5 × 10⁻⁷ cm/s, inside our uncertain range. Whether the shell limits the rate at all is therefore the first thing this model tells us. Diffusion *inside* the ~25 nm lumen looks negligible (internal φ² ~ 10⁻⁷), so the shell boundary is where the resistance sits.
+1. Machielsen, R.; Uria, A. R.; Kengen, S. W. M.; van der Oost, J. (2006). Production and characterization of a thermostable alcohol dehydrogenase that belongs to the aldo-keto reductase superfamily. *Applied and Environmental Microbiology* 72, 233–238. https://doi.org/10.1128/AEM.72.1.233-238.2006. Using it for: AdhD kinetics, its temperature dependence and its half-life at 100 °C.
+2. Patterson, D. P.; Prevelige, P. E.; Douglas, T. (2012). Nanoreactors by programmed enzyme encapsulation inside the capsid of the bacteriophage P22. *ACS Nano*. https://doi.org/10.1021/nn300545z. Using it for: k<sub>cat</sub> and K<sub>m</sub> of encapsulated against free AdhD (measured for acetoin reduction, not ethanol oxidation).
+3. Selivanovitch, E.; LaFrance, B.; Douglas, T. (2021). Molecular exclusion limits for diffusion across a porous capsid. *Nature Communications*. https://doi.org/10.1038/s41467-021-23200-1. Using it for: P22 pore sizes and what can cross the shell.
+4. Saltelli, A.; Annoni, P.; Azzini, I.; et al. (2010). Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index. *Computer Physics Communications*. Using it for: Sobol indices.
 
 ## Who does what, for now
 
@@ -166,3 +163,4 @@ We add a row every time we use an AI tool for this project.
 |---|---|---|---|
 | Nov 2026 | Claude (Anthropic) | Converted our roadmap PDF into a README | Compared section by section against the PDF |
 | Nov 2026 | Claude (Anthropic), with web search | Restructured the README into this plan; proposed the three references and first-pass parameter ranges; suggested treating the shell as a permeable boundary | **To do:** open each reference and confirm authors, title and every number we cite; redo the Da and φ estimates by hand |
+| Dec 16, 2026 | Claude (Anthropic, Opus 5.5) | Repository clean-up after the model rewrite: renamed the script to `enzyme_shells.py`, removed the `(OLD)` files, moved the figures into `figures/`, replaced the old test suite with one that runs the script's 18 tests, updated `.gitignore`, `requirements.txt`, this README and `CLAUDE.md` | Ran `pytest` and `python enzyme_shells.py --test` (18/18 pass), broke one constant on purpose to confirm a test fails, reran the full script and checked it writes the same eleven figure names `report.tex` uses. **To do:** read this README against the code and report |

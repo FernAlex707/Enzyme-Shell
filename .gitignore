@@ -224,10 +224,24 @@ __marimo__/
 
 # Jupytext-paired notebook: only the .py is tracked. Rebuild the notebook with
 #   jupytext --sync enzyme_shells.py
+# The annotated notebook is a hand-written copy with explanations, so it is tracked.
 *.ipynb
+!enzyme_shells_annotated.ipynb
 
-# Figures written by the model script; regenerate them by running it.
-figures/
+# Output of the model script. The PNG figures are tracked because report.tex
+# includes them from figures/; the CSV tables are not. Rerun the script to update.
+figures/*
+!figures/*.png
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
 
 # Personal VS Code settings stay local; share only the recommended extensions.
 .vscode/*
